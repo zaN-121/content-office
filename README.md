@@ -67,7 +67,7 @@ Mode simulasi hanya membutuhkan Node.js 20+ (dan ffmpeg jika ingin video contoh)
 ## 3. Coba mode simulasi (tanpa Claude)
 
 ```bash
-git clone https://github.com/Fauzanmf/content-office.git kantor-digital
+git clone https://github.com/zaN-121/el-contole.git kantor-digital
 cd kantor-digital
 npm run demo          # = MOCK_MODE=1 ALLOW_NO_AUTH=1 node server.js
 ```
@@ -176,7 +176,7 @@ Lalu pasang Lemo-Opuscar persis seperti [langkah 4.3](#43-lemo-opuscar). Di VPS 
 ### 5.5 Pasang aplikasi (sebagai user `kantor`)
 ```bash
 cd ~
-git clone https://github.com/Fauzanmf/content-office.git kantor-digital
+git clone https://github.com/zaN-121/el-contole.git kantor-digital
 cd ~/kantor-digital
 cp .env.example .env
 sed -i "s/^ACCESS_TOKEN=.*/ACCESS_TOKEN=$(openssl rand -hex 24)/" .env

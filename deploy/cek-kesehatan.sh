@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Papan skor kesehatan Kantor Digital. Terpasang sebagai /usr/local/bin/kantor-cek.  Pakai: sudo kantor-cek
 # ✅ = aman  ⚠️ = perlu perhatian (tidak menggagalkan)  ❌ = harus diperbaiki
-set -uo pipefail
+# Tanpa pipefail: setiap cek memakai status perintah TERAKHIR di pipanya. Dengan pipefail, `grep -q`
+# yang berhenti lebih awal membuat perintah di depannya kena SIGPIPE dan cek salah dilaporkan ❌.
+set -u
 APP_DIR=/home/kantor/kantor-digital
 ENVF=$APP_DIR/.env
 DOMAIN=$(cat /etc/kantor/domain 2>/dev/null || echo "")
@@ -57,10 +59,12 @@ echo; echo "⚙️  LAYANAN"
 check "Kantor Digital berjalan" "systemctl is-active -q kantor-digital" "sudo journalctl -u kantor-digital -n 50"
 check "Berjalan sebagai user kantor (bukan root)" "[ \"\$(systemctl show -p User --value kantor-digital)\" = kantor ]" "Dari laptop: bash deploy/pasang.sh"
 check "nginx sehat" "nginx -t" "sudo nginx -t   (lihat pesan error)"
-if journalctl -u kantor-digital -n 300 --no-pager 2>/dev/null | grep 'berjalan di' | tail -1 | grep -q 'mode: live'; then
-  pass "Claude Code terhubung (mode: live)"
+if ! journalctl -u kantor-digital -n 300 --no-pager 2>/dev/null | grep 'berjalan di' | tail -1 | grep -q 'mode: live'; then
+  fail "Claude Code tidak ditemukan oleh aplikasi" "Dari laptop: bash deploy/pasang.sh"
+elif [ -z "$(env_get CLAUDE_CODE_OAUTH_TOKEN)" ] && [ ! -s /home/kantor/.claude/.credentials.json ]; then
+  fail "Claude Code belum login (agen belum bisa bekerja)" "Isi CLAUDE_CODE_OAUTH_TOKEN di deploy/vps.env (laptop: claude setup-token) → bash deploy/pasang.sh"
 else
-  fail "Claude Code belum terhubung" "sudo -iu kantor claude setup-token → isi CLAUDE_CODE_OAUTH_TOKEN di .env → sudo systemctl restart kantor-digital"
+  pass "Claude Code terpasang & login (mode: live)"
 fi
 check "ffmpeg versi 7 atau lebih baru" "ffmpeg -version | head -1 | grep -qE 'version n?([7-9]|[1-9][0-9])\\.'" "Dari laptop: bash deploy/pasang.sh"
 check "Lemo-Opuscar terpasang" "find /home/kantor/.claude/plugins -path '*skills/lemo-opuscar/scripts/setup.sh' | grep -q ." "Dari laptop: bash deploy/pasang.sh"

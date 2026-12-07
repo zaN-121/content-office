@@ -149,7 +149,7 @@ EOF
     systemctl reload-or-restart ssh 2>/dev/null || systemctl reload-or-restart sshd 2>/dev/null || true
     ensure_ssh || true
     if sshd -T 2>/dev/null | grep -x 'passwordauthentication no' >/dev/null && systemctl is-active -q ssh.socket ssh 2>/dev/null; then
-      ok "SSH: root & password dimatikan. Login berikutnya:  ssh $ADMIN_USER@$(hostname -I | awk '{print $1}')"
+      ok "SSH: root & password dimatikan. Login berikutnya dari laptop:  ssh kantor-vps"
     else
       warn "SSH belum memakai pengaturan baru — akan dicek ulang oleh kantor-cek"
     fi

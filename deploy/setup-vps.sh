@@ -19,6 +19,16 @@ pause(){ read -r -p "  ↳ $1 — tekan Enter jika sudah… " _ </dev/tty; }
 as_app(){ sudo -iu "$APP_USER" bash -lc "$1"; }
 
 [ "$(id -u)" = 0 ] || die "Jalankan sebagai root: sudo bash $0"
+# SSH harus selalu hidup (Ubuntu 24.04 memakai ssh.socket, 22.04 memakai ssh.service).
+ensure_ssh() {
+  mkdir -p /run/sshd && chmod 755 /run/sshd
+  systemctl enable -q ssh 2>/dev/null || true
+  if systemctl list-unit-files ssh.socket >/dev/null 2>&1 && systemctl is-enabled -q ssh.socket 2>/dev/null; then
+    systemctl is-active -q ssh.socket || systemctl restart ssh.socket
+  else
+    systemctl is-active -q ssh || systemctl restart ssh
+  fi
+}
 grep -qiE 'ubuntu' /etc/os-release || warn "Skrip ini diuji di Ubuntu; OS lain mungkin perlu penyesuaian."
 mkdir -p "$CONF_DIR" && chmod 700 "$CONF_DIR"
 
@@ -34,6 +44,10 @@ ok "Domain: $DOMAIN   Email: $EMAIL"
 # ---------- 1. Paket sistem + update keamanan otomatis ----------
 say "1/9 Paket sistem & update keamanan otomatis"
 export DEBIAN_FRONTEND=noninteractive
+# Jangan biarkan needrestart me-restart sshd di tengah sesi (memutus koneksi pemasangan).
+export NEEDRESTART_SUSPEND=1
+ensure_ssh   # pulihkan SSH jika upgrade sebelumnya mematikannya
+dpkg --configure -a >/dev/null 2>&1 || true   # selesaikan apt yang terputus sebelumnya
 apt-get update -qq
 apt-get -y -qq -o Dpkg::Options::=--force-confold upgrade
 apt-get install -y -qq git curl ca-certificates xz-utils python3 python3-venv nginx certbot python3-certbot-nginx \
@@ -94,7 +108,7 @@ ok "User siap (kantor & deployer tanpa sudo; $ADMIN_USER dengan sudo)"
 # ---------- 5. Firewall, fail2ban, SSH ----------
 say "5/9 Firewall, fail2ban, SSH"
 ufw default deny incoming >/dev/null; ufw default allow outgoing >/dev/null
-SSH_PORT=$(sshd -T 2>/dev/null | awk '/^port /{print $2; exit}'); ufw allow "${SSH_PORT:-22}/tcp" >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null
+mkdir -p /run/sshd; SSH_PORT=$(sshd -T 2>/dev/null | awk '/^port /{print $2; exit}'); ufw allow "${SSH_PORT:-22}/tcp" >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null
 ufw --force enable >/dev/null
 ok "UFW: hanya 22, 80, 443 yang terbuka"
 cat > /etc/fail2ban/jail.d/kantor.local <<'EOF'
@@ -124,7 +138,8 @@ MaxAuthTries 6
 X11Forwarding no
 EOF
   if sshd -t; then
-    systemctl reload ssh 2>/dev/null || systemctl reload sshd
+    systemctl reload-or-restart ssh 2>/dev/null || systemctl reload-or-restart sshd
+    ensure_ssh
     ok "SSH: root & password dimatikan. Login berikutnya:  ssh $ADMIN_USER@$(hostname -I | awk '{print $1}')"
   else
     rm -f /etc/ssh/sshd_config.d/00-kantor.conf; warn "Konfigurasi SSH tidak valid — tidak diubah"

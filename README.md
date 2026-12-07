@@ -67,7 +67,7 @@ Mode simulasi hanya membutuhkan Node.js 20+ (dan ffmpeg jika ingin video contoh)
 ## 3. Coba mode simulasi (tanpa Claude)
 
 ```bash
-git clone https://github.com/Fauzanmf/content-office.git kantor-digital
+git clone https://github.com/zaN-121/el-contole.git kantor-digital
 cd kantor-digital
 npm run demo          # = MOCK_MODE=1 ALLOW_NO_AUTH=1 node server.js
 ```
@@ -123,103 +123,24 @@ Buka http://127.0.0.1:8787 dan masuk dengan token tadi. Log awal harus menampilk
 
 ## 5. Pasang di VPS (Ubuntu)
 
-Contoh ini untuk Ubuntu 22.04 atau 24.04. Jalankan sebagai user yang punya sudo.
+Pemasangan di VPS (Ubuntu 22.04/24.04) sepenuhnya otomatis dan sudah diamankan: firewall, HTTPS, SSH hanya dengan kunci, fail2ban, sandbox systemd, update keamanan otomatis, CI/CD, dan arsip Telegram. Dari laptop, di folder proyek:
 
-### 5.1 Swap (penting untuk VPS 2–4 GB)
 ```bash
-sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile
-sudo mkswap /swapfile && sudo swapon /swapfile
-echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+bash deploy/pasang.sh <IP-VPS>          # sekali jalan, ±30 menit, interaktif
+ssh kantor-vps sudo kantor-telegram     # atur arsip Telegram (terpandu)
+ssh kantor-vps sudo kantor-cek          # papan skor: harus "SIAP LIVE"
 ```
 
-### 5.2 Paket sistem
-```bash
-sudo apt update
-sudo apt install -y git curl xz-utils python3 python3-venv nginx
-# Node 20+ (contoh lewat NodeSource)
-curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
-sudo apt install -y nodejs
-python3 --version   # butuh 3.11+ (Ubuntu 24.04 sudah 3.12). Di 22.04, uv dari langkah 5.4 yang menyediakan Python
-```
-
-**ffmpeg 7+:** ffmpeg bawaan Ubuntu 24.04 (6.1) terlalu lama. Pasang build statis:
-```bash
-cd /tmp
-curl -LO https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz
-tar xf ffmpeg-release-amd64-static.tar.xz
-sudo cp ffmpeg-*-amd64-static/ffmpeg ffmpeg-*-amd64-static/ffprobe /usr/local/bin/
-ffmpeg -version | head -1    # pastikan versi 7 atau lebih baru
-```
-
-### 5.3 User khusus `kantor`
-Karena agen boleh menjalankan perintah apa pun sebagai user ini:
-- jangan jalankan sebagai root (Claude Code juga menolak mode ini untuk root);
-- jangan beri user ini akses sudo;
-- jangan simpan rahasia lain di folder home-nya.
-```bash
-sudo adduser --disabled-password --gecos "" kantor
-sudo -iu kantor
-```
-
-### 5.4 Claude Code, uv, dan Lemo-Opuscar (sebagai user `kantor`)
-```bash
-mkdir -p ~/.npm-global && npm config set prefix ~/.npm-global
-echo 'export PATH=$HOME/.npm-global/bin:$HOME/.local/bin:$PATH' >> ~/.bashrc && source ~/.bashrc
-npm install -g @anthropic-ai/claude-code
-curl -LsSf https://astral.sh/uv/install.sh | sh && source ~/.bashrc
-claude          # login, lalu /exit
-```
-Server tanpa browser: jalankan `claude setup-token`, lalu isi hasilnya ke `CLAUDE_CODE_OAUTH_TOKEN` di `.env`.
-
-Lalu pasang Lemo-Opuscar persis seperti [langkah 4.3](#43-lemo-opuscar). Di VPS Linux x86, tier `music` biasanya bisa dipasang.
-
-### 5.5 Pasang aplikasi (sebagai user `kantor`)
-```bash
-cd ~
-git clone https://github.com/Fauzanmf/content-office.git kantor-digital
-cd ~/kantor-digital
-cp .env.example .env
-sed -i "s/^ACCESS_TOKEN=.*/ACCESS_TOKEN=$(openssl rand -hex 24)/" .env
-grep ACCESS_TOKEN .env      # simpan token ini untuk login
-nano .env                   # sesuaikan concurrency (lihat bagian 8) dan MONITOR_SERVICES
-npm start                   # uji, lalu Ctrl+C
-exit                        # kembali ke user sudo
-```
-Jika port 8787 sudah dipakai aplikasi lain, ubah `PORT` di `.env` dan di konfigurasi nginx.
-
-### 5.6 Jalankan otomatis dengan systemd
-```bash
-sudo cp /home/kantor/kantor-digital/deploy/kantor-digital.service /etc/systemd/system/
-sudo -iu kantor which node claude    # sesuaikan baris PATH/ExecStart di file service jika berbeda
-sudo systemctl daemon-reload
-sudo systemctl enable --now kantor-digital
-sudo journalctl -u kantor-digital -f      # lihat log
-```
-
-### 5.7 Domain + HTTPS (nginx)
-```bash
-sudo cp /home/kantor/kantor-digital/deploy/nginx-kantor.conf /etc/nginx/sites-available/kantor
-sudo nano /etc/nginx/sites-available/kantor     # ganti server_name
-sudo ln -s /etc/nginx/sites-available/kantor /etc/nginx/sites-enabled/
-sudo nginx -t && sudo systemctl reload nginx
-sudo apt install -y certbot python3-certbot-nginx
-sudo certbot --nginx -d kantor.domainmu.com
-```
-Setelah HTTPS aktif, isi `COOKIE_SECURE=1` di `.env`, lalu `sudo systemctl restart kantor-digital`.
+Langkah lengkap, cara kerja sistem, troubleshooting, dan keputusan lanjutan ada di **[docs/PANDUAN.md](docs/PANDUAN.md)**.
 
 ---
 
 ## 6. Update
 
-Tunggu sampai tidak ada video yang sedang dikerjakan. Restart menghentikan proses Claude dan render yang berjalan, dan tahap itu ditandai gagal (bisa dilanjutkan dengan **Ulangi**).
+**VPS:** merge Pull Request ke `main` → GitHub Actions mengecek kode lalu memasangnya otomatis. Kalau ada video yang sedang dirender, deploy ditunda (lihat [PANDUAN §3](docs/PANDUAN.md#3-pekerjaan-sehari-hari)). Deploy manual: `ssh kantor-vps sudo kantor-update update`.
 
+**Komputer sendiri:**
 ```bash
-# VPS
-sudo -u kantor -H bash -c 'cd ~/kantor-digital && git pull'
-sudo systemctl restart kantor-digital
-sudo journalctl -u kantor-digital -n 20 --no-pager
-
-# Komputer sendiri
 git pull && npm start
 ```
 Data di `data/` (divisi, aturan, video, catatan usage) tetap aman dan otomatis terbaca oleh versi baru. Bandingkan `.env.example` dengan `.env` setelah update untuk melihat pengaturan baru.
@@ -264,6 +185,9 @@ Semua pengaturan ada di `.env.example` beserta penjelasannya. Yang paling sering
 | `MONITOR_INTERVAL_SEC` | `5` | Interval sampel Ruang Server |
 | `ASSISTANT_MODEL` | — | Model khusus asisten, misal `claude-sonnet-5-5` agar lebih hemat |
 | `TIMEOUT_ASSISTANT_MIN` / `MAX_TURNS_ASSISTANT` | `6` / `20` | Batas asisten |
+| `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | — | Arsip file kerja ke channel Telegram private (isi lewat `sudo kantor-telegram`). Kosong = arsip mati, tidak ada file yang dihapus |
+| `ARCHIVE_ENABLED` | `1` | `0` untuk mematikan arsip sementara |
+| `MIN_FREE_DISK_GB` | `3` | Tahap render menunggu jika sisa disk di bawah angka ini |
 | `MOCK_MODE` / `MOCK_SPEED` | `0` / `1` | Mode simulasi dan kecepatannya |
 
 **Saran concurrency menurut RAM:**
@@ -306,7 +230,10 @@ lib/monitor.js        pemantau CPU/RAM/disk/proses untuk Ruang Server
 lib/assistant.js      Asisten CEO (Claude Code mode baca saja)
 public/office.js      renderer kantor isometrik (canvas)
 public/app.js         panel kontrol
-deploy/               contoh systemd & nginx
+lib/archive.js        arsip file kerja ke Telegram + pemulihan otomatis (uji: node lib/archive.test.js)
+deploy/               skrip pemasangan VPS, update, cek kesehatan, systemd & nginx
+.github/workflows/    CI/CD (cek kode + deploy otomatis)
+docs/PANDUAN.md       panduan operasional
 ```
 
 **Belum termasuk:** upload otomatis ke YouTube. File `04-publikasi.md` sudah berisi judul, deskripsi, dan tag yang siap disalin. Angka "≈ $" di panel adalah estimasi dari Claude Code, bukan tagihan.

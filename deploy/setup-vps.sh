@@ -16,7 +16,8 @@ warn() { printf '  \033[33m!\033[0m %s\n' "$*"; }
 die()  { printf '\n\033[31m✘ %s\033[0m\n' "$*"; exit 1; }
 ask()  { local v; read -r -p "  $1: " v </dev/tty; printf '%s' "$v"; }
 pause(){ read -r -p "  ↳ $1 — tekan Enter jika sudah… " _ </dev/tty; }
-as_app(){ sudo -iu "$APP_USER" bash -lc "$1"; }
+# Tanpa -i: sudo -i mengubah baris baru menjadi sambungan baris sehingga perintah multi-baris rusak.
+as_app(){ sudo -u "$APP_USER" -H bash -lc "cd ~ && $1"; }
 
 [ "$(id -u)" = 0 ] || die "Jalankan sebagai root: sudo bash $0"
 # SSH harus selalu hidup (Ubuntu 24.04 memakai ssh.socket, 22.04 memakai ssh.service).
@@ -153,7 +154,7 @@ say "6/9 Ambil kode dari GitHub (private)"
 as_app 'mkdir -p ~/.ssh && chmod 700 ~/.ssh && [ -f ~/.ssh/id_deploy ] || ssh-keygen -q -t ed25519 -N "" -C "kantor-vps-deploy" -f ~/.ssh/id_deploy'
 as_app 'ssh-keyscan -t ed25519 github.com 2>/dev/null >> ~/.ssh/known_hosts; sort -u -o ~/.ssh/known_hosts ~/.ssh/known_hosts
 printf "Host github.com\n  IdentityFile ~/.ssh/id_deploy\n  IdentitiesOnly yes\n" > ~/.ssh/config; chmod 600 ~/.ssh/config'
-until as_app "git ls-remote -q $REPO_SSH >/dev/null 2>&1"; do
+until GIT_ERR=$(as_app "git ls-remote -q $REPO_SSH 2>&1 >/dev/null"); do
   echo
   echo "  Tempel kunci di bawah ini ke GitHub:"
   echo "  https://github.com/zaN-121/el-contole/settings/keys/new"
@@ -161,6 +162,7 @@ until as_app "git ls-remote -q $REPO_SSH >/dev/null 2>&1"; do
   echo
   echo "  $(cat /home/$APP_USER/.ssh/id_deploy.pub)"
   echo
+  [ -n "${GIT_ERR:-}" ] && echo "  (Pesan GitHub: $(echo "$GIT_ERR" | tail -2 | tr '\n' ' '))"
   pause "Sudah ditempel di GitHub"
 done
 if [ -d $APP_DIR/.git ]; then as_app "cd $APP_DIR && git pull -q --ff-only"; else as_app "git clone -q $REPO_SSH $APP_DIR"; fi

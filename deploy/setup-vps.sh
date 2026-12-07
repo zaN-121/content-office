@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Kantor Digital — pemasangan VPS sekali jalan (Ubuntu 22.04/24.04). Aman dijalankan ulang.
-# Biasanya dipanggil oleh deploy/pasang.sh dari laptop. Manual:  sudo bash setup-vps.sh
+# TIDAK dijalankan manual: dipanggil oleh deploy/pasang.sh dari laptop, yang mengirim pengaturan dari
+# deploy/vps.env ke /etc/kantor/deploy.env. Tidak ada pertanyaan interaktif di sini.
+# Exit 10 = deploy key belum terdaftar di GitHub (pasang.sh mendaftarkannya otomatis lalu mengulang).
 set -euo pipefail
 
 REPO_SSH="${REPO_SSH:-git@github.com:zaN-121/el-contole.git}"
@@ -14,8 +16,10 @@ say()  { printf '\n\033[1;36m▶ %s\033[0m\n' "$*"; }
 ok()   { printf '  \033[32m✔\033[0m %s\n' "$*"; }
 warn() { printf '  \033[33m!\033[0m %s\n' "$*"; }
 die()  { printf '\n\033[31m✘ %s\033[0m\n' "$*"; exit 1; }
-ask()  { local v; read -r -p "  $1: " v </dev/tty; printf '%s' "$v"; }
-pause(){ read -r -p "  ↳ $1 — tekan Enter jika sudah… " _ </dev/tty; }
+# Ambil nilai dari deploy.env tanpa `source` (tidak mengeksekusi isi file).
+conf() { { grep -E "^$1=" $CONF_DIR/deploy.env 2>/dev/null || true; } | tail -1 | cut -d= -f2- | tr -d '\r'; }
+# Tulis/ganti satu kunci di .env aplikasi.
+set_env() { sed -i "/^#\? *$1=/d" "$ENVF"; printf '%s=%s\n' "$1" "$2" >> "$ENVF"; }
 # Tanpa -i: sudo -i mengubah baris baru menjadi sambungan baris sehingga perintah multi-baris rusak.
 as_app(){ sudo -u "$APP_USER" -H bash -lc "cd ~ && $1"; }
 
@@ -35,14 +39,14 @@ ensure_ssh() {
 grep -qiE 'ubuntu' /etc/os-release || warn "Skrip ini diuji di Ubuntu; OS lain mungkin perlu penyesuaian."
 mkdir -p "$CONF_DIR" && chmod 700 "$CONF_DIR"
 
-# ---------- 0. Pertanyaan (disimpan, tidak ditanya lagi saat dijalankan ulang) ----------
-say "Data yang dibutuhkan"
-[ -s $CONF_DIR/domain ] || ask "Domain untuk kantor (mis. kantor.domainanda.com)" > $CONF_DIR/domain
-[ -s $CONF_DIR/email ]  || ask "Email untuk sertifikat HTTPS (pemberitahuan kedaluwarsa)" > $CONF_DIR/email
-DOMAIN=$(cat $CONF_DIR/domain); EMAIL=$(cat $CONF_DIR/email)
-[[ "$DOMAIN" =~ ^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] || { rm -f $CONF_DIR/domain; die "Domain tidak valid: $DOMAIN"; }
-[[ "$EMAIL" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || { rm -f $CONF_DIR/email; die "Email tidak valid: $EMAIL"; }
-ok "Domain: $DOMAIN   Email: $EMAIL"
+# ---------- 0. Pengaturan dari deploy/vps.env (dikirim pasang.sh) ----------
+say "Pengaturan"
+[ -s $CONF_DIR/deploy.env ] || die "Pengaturan belum ada. Jalankan dari laptop:  bash deploy/pasang.sh"
+chmod 600 $CONF_DIR/deploy.env
+DOMAIN=$(conf DOMAIN); EMAIL=$(conf EMAIL)
+[[ "$DOMAIN" =~ ^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] || die "DOMAIN tidak valid di deploy/vps.env: $DOMAIN"
+[[ "$EMAIL" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || die "EMAIL tidak valid di deploy/vps.env"
+ok "Domain: $DOMAIN"
 
 # ---------- 1. Paket sistem + update keamanan otomatis ----------
 say "1/9 Paket sistem & update keamanan otomatis"
@@ -161,17 +165,11 @@ say "6/9 Ambil kode dari GitHub (private)"
 as_app 'mkdir -p ~/.ssh && chmod 700 ~/.ssh && [ -f ~/.ssh/id_deploy ] || ssh-keygen -q -t ed25519 -N "" -C "kantor-vps-deploy" -f ~/.ssh/id_deploy'
 as_app 'ssh-keyscan -t ed25519 github.com 2>/dev/null >> ~/.ssh/known_hosts; sort -u -o ~/.ssh/known_hosts ~/.ssh/known_hosts
 printf "Host github.com\n  IdentityFile ~/.ssh/id_deploy\n  IdentitiesOnly yes\n" > ~/.ssh/config; chmod 600 ~/.ssh/config'
-until GIT_ERR=$(as_app "git ls-remote -q $REPO_SSH 2>&1 >/dev/null"); do
-  echo
-  echo "  Tempel kunci di bawah ini ke GitHub:"
-  echo "  https://github.com/zaN-121/el-contole/settings/keys/new"
-  echo "  Title: kantor-vps   •   JANGAN centang 'Allow write access'"
-  echo
-  echo "  $(cat /home/$APP_USER/.ssh/id_deploy.pub)"
-  echo
-  [ -n "${GIT_ERR:-}" ] && echo "  (Pesan GitHub: $(echo "$GIT_ERR" | tail -2 | tr '\n' ' '))"
-  pause "Sudah ditempel di GitHub"
-done
+if ! GIT_ERR=$(as_app "git ls-remote -q $REPO_SSH 2>&1 >/dev/null"); then
+  echo "  Deploy key belum diterima GitHub: $(echo "$GIT_ERR" | tail -1)"
+  trap - ERR
+  exit 10   # pasang.sh mendaftarkan /home/kantor/.ssh/id_deploy.pub lewat API lalu mengulang
+fi
 if [ -d $APP_DIR/.git ]; then as_app "cd $APP_DIR && git pull -q --ff-only"; else as_app "git clone -q $REPO_SSH $APP_DIR"; fi
 ok "Kode ada di $APP_DIR ($(as_app "cd $APP_DIR && git log --oneline -1"))"
 # File yang dijalankan/dipasang sebagai root diambil dari clone baru milik root, BUKAN dari $APP_DIR
@@ -191,26 +189,19 @@ as_app 'command -v uv >/dev/null || [ -x ~/.local/bin/uv ] || curl -LsSf https:/
 ENVF=$APP_DIR/.env
 if [ ! -f "$ENVF" ]; then
   cp $APP_DIR/.env.example "$ENVF"
-  sed -i "s/^ACCESS_TOKEN=.*/ACCESS_TOKEN=$(openssl rand -hex 32)/; s/^COOKIE_SECURE=.*/COOKIE_SECURE=1/; s/^MAX_TOTAL_CONCURRENCY=.*/MAX_TOTAL_CONCURRENCY=1/; s/^MONITOR_SERVICES=.*/MONITOR_SERVICES=nginx,fail2ban/" "$ENVF"
-  NEW_TOKEN=1
+  sed -i "s/^MAX_TOTAL_CONCURRENCY=.*/MAX_TOTAL_CONCURRENCY=1/; s/^MONITOR_SERVICES=.*/MONITOR_SERVICES=nginx,fail2ban/" "$ENVF"
 fi
+# Nilai dari deploy/vps.env selalu menang (satu sumber kebenaran: file di laptop).
+set_env COOKIE_SECURE 1
+for k in ACCESS_TOKEN CLAUDE_CODE_OAUTH_TOKEN TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID; do
+  v=$(conf $k)
+  [[ "$v" =~ ^[A-Za-z0-9_:.-]*$ ]] || die "$k di deploy/vps.env berisi karakter tidak valid"
+  [ -n "$v" ] && set_env $k "$v"
+done
 chown $APP_USER:$APP_USER "$ENVF" && chmod 600 "$ENVF"
+grep -qE '^CLAUDE_CODE_OAUTH_TOKEN=.+' "$ENVF" && ok ".env disinkronkan dari deploy/vps.env" || warn "CLAUDE_CODE_OAUTH_TOKEN kosong di deploy/vps.env — agen belum bisa bekerja"
 PORT=$(grep -E '^PORT=' "$ENVF" | cut -d= -f2); PORT=${PORT:-8787}
 [[ "$PORT" =~ ^[0-9]{1,5}$ ]] || PORT=8787  # .env bisa ditulis user kantor: jangan percaya isinya
-# Token Claude dibuat di laptop oleh pasang.sh (claude setup-token) lalu dititipkan lewat SSH,
-# karena menempel kode login ke layar server sering gagal.
-TOKF=""
-for f in /root/.kantor-claude-token ${SUDO_USER:+"$(eval echo "~$SUDO_USER")/.kantor-claude-token"}; do
-  [ -s "$f" ] && TOKF=$f
-done
-if [ -n "$TOKF" ]; then
-  tok=$(tr -d '[:space:]' < "$TOKF"); shred -u "$TOKF" 2>/dev/null || rm -f "$TOKF"
-  if [[ "$tok" =~ ^sk-ant-[A-Za-z0-9_-]+$ ]]; then
-    sed -i '/^#\? *CLAUDE_CODE_OAUTH_TOKEN=/d' "$ENVF" && echo "CLAUDE_CODE_OAUTH_TOKEN=$tok" >> "$ENVF"; ok "Token Claude disimpan di .env"
-  else warn "Token Claude yang dikirim tidak valid (harus diawali sk-ant-) — jalankan ulang pasang.sh"; fi
-elif ! grep -qE '^CLAUDE_CODE_OAUTH_TOKEN=.+' "$ENVF"; then
-  warn "Token Claude belum ada — jalankan pasang.sh dari laptop (token dibuat di sana)"
-fi
 if [ -z "$(find /home/$APP_USER/.claude/plugins -path '*skills/lemo-opuscar/scripts/setup.sh' 2>/dev/null | head -1)" ]; then
   as_app 'export PATH=$HOME/.npm-global/bin:$HOME/.local/bin:$PATH
 claude plugin marketplace add lemomo-ai/lemo-opuscar && claude plugin install lemo-opuscar@lemolab' || warn "Plugin Lemo-Opuscar gagal dipasang (butuh login Claude dulu)"
@@ -245,37 +236,25 @@ fi
 say "9/9 CI/CD, backup & alat bantu"
 install -m 755 $SRC/deploy/kantor-update.sh /usr/local/bin/kantor-update
 install -m 755 $SRC/deploy/cek-kesehatan.sh /usr/local/bin/kantor-cek
-install -m 755 $SRC/deploy/atur-telegram.sh /usr/local/bin/kantor-telegram
-# kantor-setup: jalankan ulang setup-vps.sh versi terbaru langsung dari GitHub (bukan dari folder user kantor).
-{
-  echo '#!/usr/bin/env bash'
-  echo 'set -euo pipefail'
-  echo 'd=$(mktemp -d); trap '"'"'rm -rf "$d"'"'"' EXIT'
-  echo "GIT_SSH_COMMAND='$GIT_ROOT_SSH' git clone -q --depth 1 '$REPO_SSH' \"\$d/r\""
-  echo 'echo "Commit terakhir yang mengubah deploy/:"; git -C "$d/r" log -1 --stat --format="%h %s" -- deploy/ || true'
-  echo 'bash "$d/r/deploy/setup-vps.sh"'
-} > /usr/local/bin/kantor-setup
-chmod 755 /usr/local/bin/kantor-setup
+rm -f /usr/local/bin/kantor-telegram /usr/local/bin/kantor-setup   # digantikan oleh pasang.sh
 cat > /etc/sudoers.d/91-kantor-deployer <<'EOF'
 deployer ALL=(root) NOPASSWD: /usr/local/bin/kantor-update update, /usr/local/bin/kantor-update update force
 EOF
 chmod 440 /etc/sudoers.d/91-kantor-deployer && visudo -cq
 install -d -m 700 -o deployer -g deployer /home/deployer/.ssh
-if [ ! -s /home/deployer/.ssh/authorized_keys ]; then
+# Kunci CI baru dibuat jika belum ada, atau jika pasang.sh melihat secret di GitHub belum terisi.
+if [ ! -s /home/deployer/.ssh/authorized_keys ] || [ "$(conf ROTATE_CI)" = 1 ]; then
   tmp=$(mktemp -d); ssh-keygen -q -t ed25519 -N "" -C "github-actions" -f "$tmp/k"
   # Kunci ini hanya bisa menjalankan kantor-update (tanpa shell, tanpa forwarding).
   echo "restrict,command=\"sudo /usr/local/bin/kantor-update \\\"\$SSH_ORIGINAL_COMMAND\\\"\" $(cat "$tmp/k.pub")" > /home/deployer/.ssh/authorized_keys
   chown deployer:deployer /home/deployer/.ssh/authorized_keys && chmod 600 /home/deployer/.ssh/authorized_keys
-  KH=$(for f in /etc/ssh/ssh_host_*_key.pub; do echo "$myip $(cut -d' ' -f1,2 "$f")"; done)
-  echo
-  echo "  ═══ Tempel 3 nilai ini di GitHub → https://github.com/zaN-121/el-contole/settings/secrets/actions/new ═══"
-  echo; echo "  Nama: VPS_HOST";        echo "  $myip"
-  echo; echo "  Nama: VPS_KNOWN_HOSTS"; echo "$KH"
-  echo; echo "  Nama: VPS_SSH_KEY  (salin SEMUA baris, termasuk BEGIN/END)"; cat "$tmp/k"
-  echo
+  # Diserahkan ke pasang.sh (root-only), yang memasangnya sebagai GitHub Secrets lalu menghapusnya.
+  install -d -m 700 $CONF_DIR/ci
+  echo "$myip" > $CONF_DIR/ci/VPS_HOST
+  for f in /etc/ssh/ssh_host_*_key.pub; do echo "$myip $(cut -d' ' -f1,2 "$f")"; done > $CONF_DIR/ci/VPS_KNOWN_HOSTS
+  install -m 600 "$tmp/k" $CONF_DIR/ci/VPS_SSH_KEY
   shred -u "$tmp/k" && rm -rf "$tmp"
-  pause "3 secret sudah ditempel (kunci privat sudah dihapus dari server; jika terlewat, hapus /home/deployer/.ssh/authorized_keys lalu jalankan ulang)"
-  clear; printf '\033[3J'  # hapus kunci privat dari layar & scrollback
+  ok "Kunci CI dibuat (dipasang ke GitHub Secrets oleh pasang.sh)"
 fi
 cat > /etc/cron.daily/kantor-backup <<EOF
 #!/bin/sh
@@ -285,13 +264,6 @@ tar -czf \$d/kantor-\$(date +%F).tar.gz -C $APP_DIR .env data/state.json 2>/dev/
 find \$d -name 'kantor-*.tar.gz' -mtime +14 -delete
 EOF
 chmod 755 /etc/cron.daily/kantor-backup && /etc/cron.daily/kantor-backup
-ok "kantor-update, kantor-cek, kantor-telegram terpasang; backup harian aktif"
-
-# ---------- Selesai ----------
-if [ "${NEW_TOKEN:-}" = 1 ]; then
-  echo; echo "  🔑 TOKEN LOGIN KANTOR (simpan di password manager, hanya ditampilkan sekali):"
-  echo "     $(grep -E '^ACCESS_TOKEN=' "$ENVF" | cut -d= -f2)"
-fi
-grep -qE '^TELEGRAM_BOT_TOKEN=.+' "$ENVF" || echo "  📦 Arsip Telegram belum diatur → jalankan:  sudo kantor-telegram"
+ok "kantor-update & kantor-cek terpasang; backup harian aktif"
 echo
 /usr/local/bin/kantor-cek || true

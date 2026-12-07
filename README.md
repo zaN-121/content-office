@@ -126,8 +126,7 @@ Buka http://127.0.0.1:8787 dan masuk dengan token tadi. Log awal harus menampilk
 Pemasangan di VPS (Ubuntu 22.04/24.04) sepenuhnya otomatis dan sudah diamankan: firewall, HTTPS, SSH hanya dengan kunci, fail2ban, sandbox systemd, update keamanan otomatis, CI/CD, dan arsip Telegram. Dari laptop, di folder proyek:
 
 ```bash
-bash deploy/pasang.sh <IP-VPS>          # sekali jalan, ±30 menit, interaktif
-ssh kantor-vps sudo kantor-telegram     # atur arsip Telegram (terpandu)
+bash deploy/pasang.sh      # pertama kali: membuat deploy/vps.env → isi → jalankan lagi
 ssh kantor-vps sudo kantor-cek          # papan skor: harus "SIAP LIVE"
 ```
 
@@ -185,7 +184,7 @@ Semua pengaturan ada di `.env.example` beserta penjelasannya. Yang paling sering
 | `MONITOR_INTERVAL_SEC` | `5` | Interval sampel Ruang Server |
 | `ASSISTANT_MODEL` | — | Model khusus asisten, misal `claude-sonnet-5-5` agar lebih hemat |
 | `TIMEOUT_ASSISTANT_MIN` / `MAX_TURNS_ASSISTANT` | `6` / `20` | Batas asisten |
-| `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | — | Arsip file kerja ke channel Telegram private (isi lewat `sudo kantor-telegram`). Kosong = arsip mati, tidak ada file yang dihapus |
+| `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | — | Arsip file kerja ke channel Telegram private (di server diisi dari `deploy/vps.env`). Kosong = arsip mati, tidak ada file yang dihapus |
 | `ARCHIVE_ENABLED` | `1` | `0` untuk mematikan arsip sementara |
 | `MIN_FREE_DISK_GB` | `3` | Tahap render menunggu jika sisa disk di bawah angka ini |
 | `MOCK_MODE` / `MOCK_SPEED` | `0` / `1` | Mode simulasi dan kecepatannya |

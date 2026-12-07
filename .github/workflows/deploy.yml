@@ -1,0 +1,92 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Paksa restart walau ada video sedang dikerjakan (video itu akan gagal & bisa diulang)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cicd-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Cek kode
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Sintaks JavaScript & skrip
+        run: |
+          for f in server.js lib/*.js public/*.js; do node --check "$f"; done
+          for f in deploy/*.sh; do bash -n "$f"; done
+
+      - name: Unit test arsip
+        run: node lib/archive.test.js
+
+      - name: Smoke test server (mode simulasi)
+        env:
+          MOCK_MODE: "1"
+          ACCESS_TOKEN: ci-0123456789abcdef0123456789abcdef
+          DATA_DIR: /tmp/kd-data
+          PORT: "8787"
+        run: |
+          node server.js > /tmp/server.log 2>&1 &
+          for _ in $(seq 30); do curl -s localhost:8787 >/dev/null && break; sleep 1; done
+          code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          set -x
+          test "$(code localhost:8787/)" = 200
+          test "$(code localhost:8787/api/state)" = 401
+          test "$(code -H 'Content-Type: application/json' -d '{"token":"salah"}' localhost:8787/api/login)" = 401
+          test "$(code -H 'Content-Type: application/json' -d "{\"token\":\"$ACCESS_TOKEN\"}" localhost:8787/api/login)" = 200
+          test "$(code 'localhost:8787/..%2f.env')" != 200
+
+      - name: Log server (jika gagal)
+        if: failure()
+        run: cat /tmp/server.log || true
+
+  deploy:
+    name: Deploy ke VPS
+    needs: check
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Jalankan kantor-update di VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          FORCE: ${{ inputs.force && 'force' || '' }}
+        run: |
+          if [ -z "$VPS_HOST" ]; then
+            echo "::warning::Secret VPS_HOST belum diisi — deploy dilewati. Jalankan deploy/pasang.sh dulu."
+            exit 0
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id && chmod 600 ~/.ssh/id
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          set +e
+          # Host key di-pin (StrictHostKeyChecking=yes) → tidak bisa disadap/dibelokkan.
+          ssh -i ~/.ssh/id -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20 \
+            deployer@"$VPS_HOST" "update${FORCE:+ force}"
+          rc=$?
+          rm -f ~/.ssh/id
+          if [ "$rc" = 75 ]; then
+            echo "::warning::Deploy DITUNDA: ada video yang sedang dikerjakan. Kode sudah diunduh di VPS. Jalankan ulang workflow ini nanti (Actions → CI/CD → Run workflow), centang 'force' bila perlu."
+            exit 0
+          fi
+          exit "$rc"

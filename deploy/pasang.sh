@@ -22,12 +22,18 @@ SUDO=""; [ "$U" = root ] || SUDO="sudo"
 # Token Claude dibuat DI LAPTOP (browser terbuka otomatis), lalu dititipkan ke server lewat SSH.
 if ! ssh "${SSHO[@]}" -i "$KEY" "$U@$IP" "$SUDO grep -qE '^CLAUDE_CODE_OAUTH_TOKEN=.+' /home/kantor/kantor-digital/.env 2>/dev/null"; then
   echo
-  echo "▶ Login Claude untuk server. Browser akan terbuka: login dengan akun Claude Anda."
-  echo "  Setelah selesai, terminal ini menampilkan token panjang yang diawali sk-ant-oat…  → salin token itu."
-  command -v claude >/dev/null || { echo "  ✘ Perintah 'claude' tidak ada di laptop. Pasang dulu: npm i -g @anthropic-ai/claude-code"; exit 1; }
-  claude setup-token </dev/tty || true
-  echo
-  TOK=""
+  echo "▶ Server butuh token Claude (berlaku 1 tahun)."
+  echo "  Belum punya? Buka aplikasi Terminal macOS (bukan VS Code), jalankan:  claude setup-token"
+  echo "  lalu login di browser dan salin token yang diawali sk-ant-oat…"
+  read -r -s -p "  Tempel token di sini (tidak terlihat) — atau Enter kosong untuk login dari sini: " TOK </dev/tty; echo
+  TOK=$(printf '%s' "$TOK" | tr -d '[:space:]')
+  if [ -z "$TOK" ]; then
+    command -v claude >/dev/null || { echo "  ✘ Perintah 'claude' tidak ada di laptop. Pasang dulu: npm i -g @anthropic-ai/claude-code"; exit 1; }
+    echo "  Tekan 'c' untuk menyalin link → buka di browser → login → Authorize."
+    echo "  Jika browser menampilkan kode, tempel kodenya di sini. Macet? Tutup tab terminal ini lalu pakai cara Terminal macOS di atas."
+    claude setup-token </dev/tty || true
+    echo
+  fi
   until [[ "$TOK" =~ ^sk-ant-[A-Za-z0-9_-]+$ ]]; do
     read -r -s -p "  Tempel token sk-ant-oat… di sini (tidak terlihat), lalu Enter: " TOK </dev/tty; echo
     TOK=$(printf '%s' "$TOK" | tr -d '[:space:]')

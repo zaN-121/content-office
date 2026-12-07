@@ -18,6 +18,26 @@ ssh-copy-id -i "$KEY.pub" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-
 echo "▶ Mengirim skrip & menjalankan pemasangan (±10–20 menit)…"
 scp -q "${SSHO[@]}" -i "$KEY" "$HERE/setup-vps.sh" "$U@$IP:setup-vps.sh"
 SUDO=""; [ "$U" = root ] || SUDO="sudo"
+
+# Token Claude dibuat DI LAPTOP (browser terbuka otomatis), lalu dititipkan ke server lewat SSH.
+if ! ssh "${SSHO[@]}" -i "$KEY" "$U@$IP" "$SUDO grep -qE '^CLAUDE_CODE_OAUTH_TOKEN=.+' /home/kantor/kantor-digital/.env 2>/dev/null"; then
+  echo
+  echo "▶ Login Claude untuk server. Browser akan terbuka: login dengan akun Claude Anda."
+  echo "  Setelah selesai, terminal ini menampilkan token panjang yang diawali sk-ant-oat…  → salin token itu."
+  command -v claude >/dev/null || { echo "  ✘ Perintah 'claude' tidak ada di laptop. Pasang dulu: npm i -g @anthropic-ai/claude-code"; exit 1; }
+  claude setup-token </dev/tty || true
+  echo
+  TOK=""
+  until [[ "$TOK" =~ ^sk-ant-[A-Za-z0-9_-]+$ ]]; do
+    read -r -s -p "  Tempel token sk-ant-oat… di sini (tidak terlihat), lalu Enter: " TOK </dev/tty; echo
+    TOK=$(printf '%s' "$TOK" | tr -d '[:space:]')
+    [[ "$TOK" =~ ^sk-ant-[A-Za-z0-9_-]+$ ]] || echo "  ✘ Bukan token Claude (harus diawali sk-ant-). Coba lagi."
+  done
+  # Dikirim lewat stdin (tidak muncul di daftar proses), disimpan sementara hanya-baca-pemilik.
+  printf '%s\n' "$TOK" | ssh "${SSHO[@]}" -i "$KEY" "$U@$IP" 'umask 077; cat > ~/.kantor-claude-token'
+  unset TOK
+  echo "  ✔ Token dikirim ke server"
+fi
 # Dijalankan di dalam tmux: kalau koneksi putus, pemasangan tetap berjalan di server.
 # Cukup jalankan ulang perintah ini untuk menyambung kembali ke layar yang sama.
 ssh -t "${SSHO[@]}" -i "$KEY" "$U@$IP" "command -v tmux >/dev/null || $SUDO apt-get install -y -qq tmux >/dev/null; tmux new-session -A -s kantor-setup '$SUDO bash ./setup-vps.sh; echo; read -p \"Tekan Enter untuk keluar… \" _'"

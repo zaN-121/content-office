@@ -197,15 +197,19 @@ fi
 chown $APP_USER:$APP_USER "$ENVF" && chmod 600 "$ENVF"
 PORT=$(grep -E '^PORT=' "$ENVF" | cut -d= -f2); PORT=${PORT:-8787}
 [[ "$PORT" =~ ^[0-9]{1,5}$ ]] || PORT=8787  # .env bisa ditulis user kantor: jangan percaya isinya
-if ! grep -qE '^CLAUDE_CODE_OAUTH_TOKEN=.+' "$ENVF" && [ ! -s /home/$APP_USER/.claude/.credentials.json ]; then
-  echo
-  echo "  Login Claude Code untuk server. Sebuah link akan muncul: buka di browser laptop, login,"
-  echo "  lalu salin token panjang (sk-ant-oat…) yang ditampilkan."
-  as_app 'export PATH=$HOME/.npm-global/bin:$PATH; claude setup-token' </dev/tty || true
-  read -r -s -p "  Tempel token Claude (tidak terlihat; kosongkan untuk lewati): " tok </dev/tty; echo
+# Token Claude dibuat di laptop oleh pasang.sh (claude setup-token) lalu dititipkan lewat SSH,
+# karena menempel kode login ke layar server sering gagal.
+TOKF=""
+for f in /root/.kantor-claude-token ${SUDO_USER:+"$(eval echo "~$SUDO_USER")/.kantor-claude-token"}; do
+  [ -s "$f" ] && TOKF=$f
+done
+if [ -n "$TOKF" ]; then
+  tok=$(tr -d '[:space:]' < "$TOKF"); shred -u "$TOKF" 2>/dev/null || rm -f "$TOKF"
   if [[ "$tok" =~ ^sk-ant-[A-Za-z0-9_-]+$ ]]; then
     sed -i '/^#\? *CLAUDE_CODE_OAUTH_TOKEN=/d' "$ENVF" && echo "CLAUDE_CODE_OAUTH_TOKEN=$tok" >> "$ENVF"; ok "Token Claude disimpan di .env"
-  else warn "Token Claude dilewati — jalankan ulang skrip ini nanti"; fi
+  else warn "Token Claude yang dikirim tidak valid (harus diawali sk-ant-) — jalankan ulang pasang.sh"; fi
+elif ! grep -qE '^CLAUDE_CODE_OAUTH_TOKEN=.+' "$ENVF"; then
+  warn "Token Claude belum ada — jalankan pasang.sh dari laptop (token dibuat di sana)"
 fi
 if [ -z "$(find /home/$APP_USER/.claude/plugins -path '*skills/lemo-opuscar/scripts/setup.sh' 2>/dev/null | head -1)" ]; then
   as_app 'export PATH=$HOME/.npm-global/bin:$HOME/.local/bin:$PATH

@@ -71,7 +71,7 @@ Kalau ada langkah yang terputus, jalankan ulang perintah yang sama. Semua skrip 
 | Melihat arsip sebuah video | Buka job di UI → link **"Buka di Telegram ↗"**, atau cari `#job_<id>` di channel |
 | Mengambil lagi file kerja | Cukup minta **revisi** di UI; file diambil otomatis. Bisa juga lewat tombol **📥 Pulihkan file kerja**. |
 | Memulihkan file tanpa server | Unduh semua part dari Telegram → `cat *.part* > arsip.tar.gz && tar -xzf arsip.tar.gz`. Daftar lengkap ada di `index.json` yang ter-pin. |
-| Menerapkan perubahan file `deploy/` | Demi keamanan, file yang dijalankan sebagai root tidak ikut ter-update otomatis. Jalankan `ssh kantor-vps sudo bash /home/kantor/kantor-digital/deploy/setup-vps.sh` |
+| Menerapkan perubahan file `deploy/` | Demi keamanan, file yang dijalankan sebagai root tidak ikut ter-update otomatis. Jalankan `ssh kantor-vps sudo kantor-setup`. Perintah ini mengambil versi terbaru langsung dari GitHub dan menampilkan file `deploy/` yang berubah. |
 
 ### Apa yang terjadi pada sebuah video
 1. Brainstorm → Script → Studio (render) → QC. File kerja (±100 MB per video) dibuat di VPS.
@@ -143,3 +143,9 @@ Semua angka ini tampil di `sudo kantor-cek` dan di tab **Ruang Server** di aplik
 | Deploy key read-only | Server tidak bisa mengubah repo |
 | Update keamanan otomatis harian | Celah keamanan OS yang sudah diketahui |
 | Backup harian `state.json` + `.env` (lokal, 14 hari) + `state.json` ke Telegram | Data hilang karena kesalahan |
+| Skrip root (`kantor-setup`, `kantor-cek`) tidak memercayai isi folder milik `kantor` | Agen yang disusupi menaikkan hak menjadi root |
+
+### Risiko yang masih tersisa (sengaja diterima)
+- **Agen Claude berjalan dengan izin penuh sebagai user `kantor`.** Kalau agen membaca konten jahat (prompt injection), ia bisa mengubah atau menghapus data kantor dan membaca `.env`. Token login dan token bot Telegram sudah **tidak** diteruskan ke agen, tetapi agen yang sengaja mencari masih bisa membacanya dari file `.env`. Batasnya: agen **tidak bisa** menjadi root, menyentuh user lain, atau membuka port baru. Kalau ini terjadi: ganti `ACCESS_TOKEN`, cabut bot di @BotFather (`/revoke`), lalu `sudo kantor-telegram`.
+- **Siapa pun yang bisa push ke repo** bisa menjalankan kode sebagai `kantor` dan memicu deploy, tetapi tidak bisa menjadi root. Kalau suatu saat ada orang lain yang punya akses tulis, pindahkan 3 secret ke GitHub **Environment** `production` dengan reviewer wajib (Settings → Environments), lalu tambahkan `environment: production` di job deploy.
+- **Koneksi SSH pertama** dari `pasang.sh` memercayai kunci host VPS apa adanya. Kalau ingin lebih ketat, cocokkan sidik jari kunci host dengan yang tertera di konsol Sumopod.

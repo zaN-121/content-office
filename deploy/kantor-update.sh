@@ -11,6 +11,8 @@ case "${1:-}" in
   *) echo "Perintah tidak dikenal. Gunakan: update | \"update force\""; exit 2 ;;
 esac
 [ "$(id -u)" = 0 ] || { echo "Harus dijalankan lewat sudo"; exit 2; }
+exec 9>/run/kantor-update.lock
+flock -n 9 || { echo "Update lain sedang berjalan"; exit 75; }
 
 app() { sudo -u kantor -H bash -c "cd $APP_DIR && $1"; }
 OLD=$(app 'git rev-parse --short HEAD')
@@ -23,7 +25,7 @@ for pair in "deploy/kantor-digital.service:/etc/systemd/system/kantor-digital.se
             "deploy/kantor-update.sh:/usr/local/bin/kantor-update" \
             "deploy/cek-kesehatan.sh:/usr/local/bin/kantor-cek" \
             "deploy/atur-telegram.sh:/usr/local/bin/kantor-telegram"; do
-  cmp -s "$APP_DIR/${pair%%:*}" "${pair#*:}" || echo "::notice::${pair%%:*} berubah — terapkan dengan: ssh kantor-vps 'sudo bash $APP_DIR/deploy/setup-vps.sh'"
+  cmp -s "$APP_DIR/${pair%%:*}" "${pair#*:}" || echo "::notice::${pair%%:*} berubah — terapkan dengan: ssh kantor-vps sudo kantor-setup"
 done
 
 BUSY=$(app "node -e '
@@ -38,6 +40,7 @@ fi
 
 systemctl restart kantor-digital
 PORT=$(grep -E '^PORT=' $APP_DIR/.env | cut -d= -f2); PORT=${PORT:-8787}
+[[ "$PORT" =~ ^[0-9]{1,5}$ ]] || PORT=8787  # .env bisa ditulis user kantor: jangan percaya isinya
 for _ in $(seq 1 20); do
   code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/api/me" || true)
   if [ "$code" = 401 ] || [ "$code" = 200 ]; then echo "✔ Kantor hidup kembali (versi $NEW)"; exit 0; fi

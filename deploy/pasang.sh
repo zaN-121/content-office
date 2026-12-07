@@ -11,12 +11,12 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 [ -f "$KEY" ] || ssh-keygen -q -t ed25519 -N "" -C "kantor-vps-admin" -f "$KEY"
 
 echo "▶ Memasang kunci SSH ke $U@$IP (masukkan password VPS jika diminta)…"
-ssh-copy-id -i "$KEY.pub" -o StrictHostKeyChecking=accept-new "$U@$IP" >/dev/null
+ssh-copy-id -i "$KEY.pub" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new "$U@$IP" >/dev/null
 
 echo "▶ Mengirim skrip & menjalankan pemasangan (±10–20 menit)…"
-scp -q -i "$KEY" "$HERE/setup-vps.sh" "$U@$IP:/tmp/setup-vps.sh"
+scp -q -o IdentitiesOnly=yes -i "$KEY" "$HERE/setup-vps.sh" "$U@$IP:setup-vps.sh"
 SUDO=""; [ "$U" = root ] || SUDO="sudo"
-ssh -t -i "$KEY" "$U@$IP" "$SUDO bash /tmp/setup-vps.sh; rm -f /tmp/setup-vps.sh"
+ssh -t -o IdentitiesOnly=yes -i "$KEY" "$U@$IP" "$SUDO bash ./setup-vps.sh; rm -f ./setup-vps.sh"
 
 # Pintasan: setelah ini cukup ketik  ssh kantor-vps
 if ! grep -q '^Host kantor-vps$' "$HOME/.ssh/config" 2>/dev/null; then

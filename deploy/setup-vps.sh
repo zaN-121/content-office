@@ -94,7 +94,7 @@ ok "User siap (kantor & deployer tanpa sudo; $ADMIN_USER dengan sudo)"
 # ---------- 5. Firewall, fail2ban, SSH ----------
 say "5/9 Firewall, fail2ban, SSH"
 ufw default deny incoming >/dev/null; ufw default allow outgoing >/dev/null
-ufw allow OpenSSH >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null
+SSH_PORT=$(sshd -T 2>/dev/null | awk '/^port /{print $2; exit}'); ufw allow "${SSH_PORT:-22}/tcp" >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null
 ufw --force enable >/dev/null
 ok "UFW: hanya 22, 80, 443 yang terbuka"
 cat > /etc/fail2ban/jail.d/kantor.local <<'EOF'
@@ -114,18 +114,20 @@ EOF
 systemctl enable -q --now fail2ban && systemctl restart fail2ban
 ok "fail2ban aktif (SSH + percobaan login web)"
 if [ -s /home/$ADMIN_USER/.ssh/authorized_keys ]; then
-  cat > /etc/ssh/sshd_config.d/99-kantor.conf <<EOF
+  rm -f /etc/ssh/sshd_config.d/99-kantor.conf
+  # 00- agar dibaca lebih dulu dari 50-cloud-init.conf (sshd memakai nilai pertama yang ditemukan).
+  cat > /etc/ssh/sshd_config.d/00-kantor.conf <<EOF
 PermitRootLogin no
 PasswordAuthentication no
 KbdInteractiveAuthentication no
-MaxAuthTries 3
+MaxAuthTries 6
 X11Forwarding no
 EOF
   if sshd -t; then
     systemctl reload ssh 2>/dev/null || systemctl reload sshd
     ok "SSH: root & password dimatikan. Login berikutnya:  ssh $ADMIN_USER@$(hostname -I | awk '{print $1}')"
   else
-    rm -f /etc/ssh/sshd_config.d/99-kantor.conf; warn "Konfigurasi SSH tidak valid — tidak diubah"
+    rm -f /etc/ssh/sshd_config.d/00-kantor.conf; warn "Konfigurasi SSH tidak valid — tidak diubah"
   fi
 else
   warn "Belum ada kunci SSH untuk $ADMIN_USER — SSH TIDAK dikunci agar Anda tidak terkunci. Jalankan lewat pasang.sh."
@@ -148,6 +150,13 @@ until as_app "git ls-remote -q $REPO_SSH >/dev/null 2>&1"; do
 done
 if [ -d $APP_DIR/.git ]; then as_app "cd $APP_DIR && git pull -q --ff-only"; else as_app "git clone -q $REPO_SSH $APP_DIR"; fi
 ok "Kode ada di $APP_DIR ($(as_app "cd $APP_DIR && git log --oneline -1"))"
+# File yang dijalankan/dipasang sebagai root diambil dari clone baru milik root, BUKAN dari $APP_DIR
+# (folder itu bisa diubah oleh user kantor / agen).
+[ -s $CONF_DIR/github_known_hosts ] || ssh-keyscan -t ed25519 github.com 2>/dev/null > $CONF_DIR/github_known_hosts
+GIT_ROOT_SSH="ssh -i /home/$APP_USER/.ssh/id_deploy -o IdentitiesOnly=yes -o UserKnownHostsFile=$CONF_DIR/github_known_hosts -o StrictHostKeyChecking=yes"
+SRC_TMP=$(mktemp -d); trap 'rm -rf "$SRC_TMP"' EXIT
+GIT_SSH_COMMAND="$GIT_ROOT_SSH" git clone -q --depth 1 "$REPO_SSH" "$SRC_TMP/r"
+SRC=$SRC_TMP/r
 
 # ---------- 7. Claude Code, uv, Lemo-Opuscar, .env ----------
 say "7/9 Claude Code, Lemo-Opuscar & .env"
@@ -163,12 +172,13 @@ if [ ! -f "$ENVF" ]; then
 fi
 chown $APP_USER:$APP_USER "$ENVF" && chmod 600 "$ENVF"
 PORT=$(grep -E '^PORT=' "$ENVF" | cut -d= -f2); PORT=${PORT:-8787}
+[[ "$PORT" =~ ^[0-9]{1,5}$ ]] || PORT=8787  # .env bisa ditulis user kantor: jangan percaya isinya
 if ! grep -qE '^CLAUDE_CODE_OAUTH_TOKEN=.+' "$ENVF" && [ ! -s /home/$APP_USER/.claude/.credentials.json ]; then
   echo
   echo "  Login Claude Code untuk server. Sebuah link akan muncul: buka di browser laptop, login,"
   echo "  lalu salin token panjang (sk-ant-oat…) yang ditampilkan."
   as_app 'export PATH=$HOME/.npm-global/bin:$PATH; claude setup-token' </dev/tty || true
-  tok=$(ask "Tempel token Claude di sini (kosongkan untuk lewati)")
+  read -r -s -p "  Tempel token Claude (tidak terlihat; kosongkan untuk lewati): " tok </dev/tty; echo
   if [[ "$tok" =~ ^sk-ant-[A-Za-z0-9_-]+$ ]]; then
     sed -i '/^#\? *CLAUDE_CODE_OAUTH_TOKEN=/d' "$ENVF" && echo "CLAUDE_CODE_OAUTH_TOKEN=$tok" >> "$ENVF"; ok "Token Claude disimpan di .env"
   else warn "Token Claude dilewati — jalankan ulang skrip ini nanti"; fi
@@ -185,9 +195,9 @@ fi
 
 # ---------- 8. systemd + nginx + HTTPS ----------
 say "8/9 Layanan, nginx & HTTPS"
-install -m 644 $APP_DIR/deploy/kantor-digital.service /etc/systemd/system/kantor-digital.service
+install -m 644 $SRC/deploy/kantor-digital.service /etc/systemd/system/kantor-digital.service
 systemctl daemon-reload && systemctl enable -q kantor-digital && systemctl restart kantor-digital
-sed "s/__DOMAIN__/$DOMAIN/g; s/__PORT__/$PORT/g" $APP_DIR/deploy/nginx-kantor.conf > /etc/nginx/sites-available/kantor
+sed "s/__DOMAIN__/$DOMAIN/g; s/__PORT__/$PORT/g" $SRC/deploy/nginx-kantor.conf > /etc/nginx/sites-available/kantor
 ln -sf /etc/nginx/sites-available/kantor /etc/nginx/sites-enabled/kantor
 rm -f /etc/nginx/sites-enabled/default
 sed -i 's/# *server_tokens off;/server_tokens off;/' /etc/nginx/nginx.conf
@@ -205,9 +215,19 @@ fi
 
 # ---------- 9. CI/CD, backup, alat bantu ----------
 say "9/9 CI/CD, backup & alat bantu"
-install -m 755 $APP_DIR/deploy/kantor-update.sh /usr/local/bin/kantor-update
-install -m 755 $APP_DIR/deploy/cek-kesehatan.sh /usr/local/bin/kantor-cek
-install -m 755 $APP_DIR/deploy/atur-telegram.sh /usr/local/bin/kantor-telegram
+install -m 755 $SRC/deploy/kantor-update.sh /usr/local/bin/kantor-update
+install -m 755 $SRC/deploy/cek-kesehatan.sh /usr/local/bin/kantor-cek
+install -m 755 $SRC/deploy/atur-telegram.sh /usr/local/bin/kantor-telegram
+# kantor-setup: jalankan ulang setup-vps.sh versi terbaru langsung dari GitHub (bukan dari folder user kantor).
+{
+  echo '#!/usr/bin/env bash'
+  echo 'set -euo pipefail'
+  echo 'd=$(mktemp -d); trap '"'"'rm -rf "$d"'"'"' EXIT'
+  echo "GIT_SSH_COMMAND='$GIT_ROOT_SSH' git clone -q --depth 1 '$REPO_SSH' \"\$d/r\""
+  echo 'echo "Commit terakhir yang mengubah deploy/:"; git -C "$d/r" log -1 --stat --format="%h %s" -- deploy/ || true'
+  echo 'bash "$d/r/deploy/setup-vps.sh"'
+} > /usr/local/bin/kantor-setup
+chmod 755 /usr/local/bin/kantor-setup
 cat > /etc/sudoers.d/91-kantor-deployer <<'EOF'
 deployer ALL=(root) NOPASSWD: /usr/local/bin/kantor-update update, /usr/local/bin/kantor-update update force
 EOF
@@ -227,6 +247,7 @@ if [ ! -s /home/deployer/.ssh/authorized_keys ]; then
   echo
   shred -u "$tmp/k" && rm -rf "$tmp"
   pause "3 secret sudah ditempel (kunci privat sudah dihapus dari server; jika terlewat, hapus /home/deployer/.ssh/authorized_keys lalu jalankan ulang)"
+  clear; printf '\033[3J'  # hapus kunci privat dari layar & scrollback
 fi
 cat > /etc/cron.daily/kantor-backup <<EOF
 #!/bin/sh

@@ -21,6 +21,12 @@ TimeoutStopSec=20
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=full
+# /home lain (admin, deployer) hanya-baca; hanya /home/kantor yang boleh ditulis.
+ProtectHome=read-only
+ReadWritePaths=/home/kantor
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes

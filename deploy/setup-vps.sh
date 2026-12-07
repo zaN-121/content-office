@@ -20,14 +20,16 @@ pause(){ read -r -p "  ↳ $1 — tekan Enter jika sudah… " _ </dev/tty; }
 as_app(){ sudo -u "$APP_USER" -H bash -lc "cd ~ && $1"; }
 
 [ "$(id -u)" = 0 ] || die "Jalankan sebagai root: sudo bash $0"
+# Jangan pernah berhenti diam-diam: sebutkan baris & perintah yang gagal.
+trap 'printf "\\n\\033[31m✘ Berhenti di baris %s: %s\\033[0m\\n  Jalankan ulang pasang.sh; langkah yang sudah selesai dilewati.\\n" "$LINENO" "$BASH_COMMAND"' ERR
 # SSH harus selalu hidup (Ubuntu 24.04 memakai ssh.socket, 22.04 memakai ssh.service).
 ensure_ssh() {
   mkdir -p /run/sshd && chmod 755 /run/sshd
   systemctl enable -q ssh 2>/dev/null || true
   if systemctl list-unit-files ssh.socket >/dev/null 2>&1 && systemctl is-enabled -q ssh.socket 2>/dev/null; then
-    systemctl is-active -q ssh.socket || systemctl restart ssh.socket
+    systemctl is-active -q ssh.socket || systemctl restart ssh.socket || true
   else
-    systemctl is-active -q ssh || systemctl restart ssh
+    systemctl is-active -q ssh || systemctl restart ssh || true
   fi
 }
 grep -qiE 'ubuntu' /etc/os-release || warn "Skrip ini diuji di Ubuntu; OS lain mungkin perlu penyesuaian."
@@ -139,9 +141,14 @@ MaxAuthTries 6
 X11Forwarding no
 EOF
   if sshd -t; then
-    systemctl reload-or-restart ssh 2>/dev/null || systemctl reload-or-restart sshd
-    ensure_ssh
-    ok "SSH: root & password dimatikan. Login berikutnya:  ssh $ADMIN_USER@$(hostname -I | awk '{print $1}')"
+    # Kode keluar reload tidak bisa dipercaya di Ubuntu 24.04 (ssh.socket); periksa hasil akhirnya langsung.
+    systemctl reload-or-restart ssh 2>/dev/null || systemctl reload-or-restart sshd 2>/dev/null || true
+    ensure_ssh || true
+    if sshd -T 2>/dev/null | grep -qx 'passwordauthentication no' && systemctl is-active -q ssh.socket ssh 2>/dev/null; then
+      ok "SSH: root & password dimatikan. Login berikutnya:  ssh $ADMIN_USER@$(hostname -I | awk '{print $1}')"
+    else
+      warn "SSH belum memakai pengaturan baru — akan dicek ulang oleh kantor-cek"
+    fi
   else
     rm -f /etc/ssh/sshd_config.d/00-kantor.conf; warn "Konfigurasi SSH tidak valid — tidak diubah"
   fi

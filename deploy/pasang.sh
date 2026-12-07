@@ -6,6 +6,8 @@ IP="${1:?Pakai: bash deploy/pasang.sh <IP-VPS> [user-awal]}"
 U="${2:-root}"
 KEY="$HOME/.ssh/kantor_vps"
 HERE="$(cd "$(dirname "$0")" && pwd)"
+# Jaga koneksi tetap hidup selama apt bekerja lama tanpa keluaran.
+SSHO=(-o IdentitiesOnly=yes -o ServerAliveInterval=20 -o ServerAliveCountMax=6 -o ConnectTimeout=20)
 
 [[ "$IP" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || { echo "IP tidak valid: $IP"; exit 1; }
 [ -f "$KEY" ] || ssh-keygen -q -t ed25519 -N "" -C "kantor-vps-admin" -f "$KEY"
@@ -14,9 +16,11 @@ echo "▶ Memasang kunci SSH ke $U@$IP (masukkan password VPS jika diminta)…"
 ssh-copy-id -i "$KEY.pub" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new "$U@$IP" >/dev/null
 
 echo "▶ Mengirim skrip & menjalankan pemasangan (±10–20 menit)…"
-scp -q -o IdentitiesOnly=yes -i "$KEY" "$HERE/setup-vps.sh" "$U@$IP:setup-vps.sh"
+scp -q "${SSHO[@]}" -i "$KEY" "$HERE/setup-vps.sh" "$U@$IP:setup-vps.sh"
 SUDO=""; [ "$U" = root ] || SUDO="sudo"
-ssh -t -o IdentitiesOnly=yes -i "$KEY" "$U@$IP" "$SUDO bash ./setup-vps.sh; rm -f ./setup-vps.sh"
+# Dijalankan di dalam tmux: kalau koneksi putus, pemasangan tetap berjalan di server.
+# Cukup jalankan ulang perintah ini untuk menyambung kembali ke layar yang sama.
+ssh -t "${SSHO[@]}" -i "$KEY" "$U@$IP" "command -v tmux >/dev/null || $SUDO apt-get install -y -qq tmux >/dev/null; tmux new-session -A -s kantor-setup '$SUDO bash ./setup-vps.sh; echo; read -p \"Tekan Enter untuk keluar… \" _'"
 
 # Pintasan: setelah ini cukup ketik  ssh kantor-vps
 if ! grep -q '^Host kantor-vps$' "$HOME/.ssh/config" 2>/dev/null; then

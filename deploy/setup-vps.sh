@@ -72,7 +72,7 @@ ok "Paket terpasang; patch keamanan dipasang otomatis setiap hari"
 
 # ---------- 2. Swap ----------
 say "2/9 Swap 4 GB"
-if ! swapon --show | grep -q .; then
+if [ -z "$(swapon --show)" ]; then
   fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile
   grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
 fi
@@ -115,7 +115,7 @@ ok "User siap (kantor & deployer tanpa sudo; $ADMIN_USER dengan sudo)"
 # ---------- 5. Firewall, fail2ban, SSH ----------
 say "5/9 Firewall, fail2ban, SSH"
 ufw default deny incoming >/dev/null; ufw default allow outgoing >/dev/null
-mkdir -p /run/sshd; SSH_PORT=$(sshd -T 2>/dev/null | awk '/^port /{print $2; exit}'); ufw allow "${SSH_PORT:-22}/tcp" >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null
+mkdir -p /run/sshd; SSH_PORT=$(sshd -T 2>/dev/null | awk '/^port /{p=$2} END{print p}' || true); ufw allow "${SSH_PORT:-22}/tcp" >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null
 ufw --force enable >/dev/null
 ok "UFW: hanya 22, 80, 443 yang terbuka"
 cat > /etc/fail2ban/jail.d/kantor.local <<'EOF'
@@ -148,7 +148,7 @@ EOF
     # Kode keluar reload tidak bisa dipercaya di Ubuntu 24.04 (ssh.socket); periksa hasil akhirnya langsung.
     systemctl reload-or-restart ssh 2>/dev/null || systemctl reload-or-restart sshd 2>/dev/null || true
     ensure_ssh || true
-    if sshd -T 2>/dev/null | grep -qx 'passwordauthentication no' && systemctl is-active -q ssh.socket ssh 2>/dev/null; then
+    if sshd -T 2>/dev/null | grep -x 'passwordauthentication no' >/dev/null && systemctl is-active -q ssh.socket ssh 2>/dev/null; then
       ok "SSH: root & password dimatikan. Login berikutnya:  ssh $ADMIN_USER@$(hostname -I | awk '{print $1}')"
     else
       warn "SSH belum memakai pengaturan baru — akan dicek ulang oleh kantor-cek"

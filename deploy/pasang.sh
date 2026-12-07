@@ -20,7 +20,8 @@ if [ ! -f "$CFG" ]; then
   die "deploy/vps.env dibuat. Isi VPS_IP, DOMAIN, EMAIL (dan token jika ada), lalu jalankan lagi."
 fi
 get() { { grep -E "^$1=" "$CFG" || true; } | tail -1 | cut -d= -f2- | tr -d '\r'; }
-put() { local t; t=$(mktemp); { grep -vE "^$1=" "$CFG" || true; } > "$t"; printf '%s=%s\n' "$1" "$2" >> "$t"; mv "$t" "$CFG"; chmod 600 "$CFG"; }
+# Ganti nilai di barisnya sendiri (tetap di bawah penjelasannya); tambahkan di akhir jika belum ada.
+put() { local t; t=$(mktemp); awk -v k="$1" -v v="$2" 'BEGIN{d=0} index($0,k"=")==1{print k"="v; d=1; next} {print} END{if(!d) print k"="v}' "$CFG" > "$t" && mv "$t" "$CFG"; chmod 600 "$CFG"; }
 
 IP=$(get VPS_IP); U=$(get VPS_USER); U=${U:-ubuntu}
 DOMAIN=$(get DOMAIN); EMAIL=$(get EMAIL)
@@ -57,7 +58,8 @@ export GH_TOKEN
 command -v gh >/dev/null || { echo "  Memasang GitHub CLI (sekali saja)…"; brew install -q gh >/dev/null; }
 gh repo view "$REPO" --json name >/dev/null || die "Tidak bisa mengakses repo $REPO dengan login GitHub di laptop ini"
 ROTATE_CI=0
-gh secret list -R "$REPO" | grep -q '^VPS_SSH_KEY' || ROTATE_CI=1
+# grep tanpa -q agar gh tidak terkena SIGPIPE (pipefail) dan memberi hasil palsu
+gh secret list -R "$REPO" | grep '^VPS_SSH_KEY' >/dev/null || ROTATE_CI=1
 ok "GitHub siap"
 
 # ---------- 4. SSH ke server ----------
@@ -98,13 +100,13 @@ say "Memasang server (pertama kali ±15–30 menit; tidak perlu diawasi)"
 run_setup() {
   local mode=start rc
   while :; do
-    set +e; r "$SUDO bash /root/kantor-run.sh $mode"; rc=$?; set -e
+    rc=0; r "$SUDO bash /root/kantor-run.sh $mode" || rc=$?
     [ "$rc" = 255 ] || return "$rc"           # 255 = koneksi SSH putus → sambung lagi
     warn "Koneksi putus, menyambung lagi (pemasangan tetap berjalan di server)…"; sleep 5; mode=follow
   done
 }
 for attempt in 1 2; do
-  set +e; run_setup; rc=$?; set -e
+  rc=0; run_setup || rc=$?
   [ "$rc" = 10 ] || break
   echo "  Mendaftarkan deploy key (read-only) ke GitHub…"
   r "$SUDO cat /home/kantor/.ssh/id_deploy.pub" | gh repo deploy-key add - -R "$REPO" --title "kantor-vps $(date +%F)" >/dev/null 2>&1 || true

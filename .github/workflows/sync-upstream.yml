@@ -1,0 +1,102 @@
+name: Sinkron upstream
+
+# Mengambil fitur baru dari repo asli (Fauzanmf/content-office) lewat Pull Request.
+# Aturan (lihat docs/PANDUAN.md): kode aplikasi milik upstream, deploy/ + .github/ + docs/PANDUAN.md milik kita.
+on:
+  schedule:
+    - cron: '0 2 * * 1' # Senin 09:00 WIB
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Gabungkan upstream/main
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      UPSTREAM: https://github.com/Fauzanmf/content-office.git
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Merge
+        id: merge
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch -q "$UPSTREAM" main
+          UP=$(git rev-parse FETCH_HEAD)
+          if git merge-base --is-ancestor "$UP" HEAD; then echo "Sudah terbaru (upstream ${UP:0:7})"; exit 0; fi
+          BR="sync/upstream-${UP:0:7}"
+          if git ls-remote --exit-code --heads origin "$BR" >/dev/null; then echo "Branch $BR sudah ada, menunggu di-merge"; exit 0; fi
+          git switch -q -c "$BR"
+
+          if ! git merge -q --no-ff --no-edit -m "merge: upstream main ${UP:0:7}" "$UP"; then
+            for f in $(git diff --name-only --diff-filter=U); do
+              case "$f" in
+                deploy/*|docs/PANDUAN.md|.github/workflows/deploy.yml|.github/workflows/sync-upstream.yml) ;; # milik kita: manual
+                .github/*) git rm -q -- "$f" ;;
+                *) if git checkout -q --theirs -- "$f" 2>/dev/null; then git add -- "$f"; else git rm -q -- "$f"; fi ;;
+              esac
+            done
+          fi
+          # File .github dari upstream (workflow deploy mereka, CODEOWNERS) tidak boleh aktif di repo ini.
+          git ls-files .github | grep -vE '^\.github/workflows/(deploy|sync-upstream)\.yml$' | xargs -r git rm -q --
+
+          LEFT=$(git diff --name-only --diff-filter=U)
+          if [ -n "$LEFT" ]; then
+            git merge --abort
+            T="Sinkron upstream ${UP:0:7} butuh penyelesaian manual"
+            if [ -z "$(gh issue list --state open --search "in:title \"$T\"" --json number --jq '.[].number')" ]; then
+              printf 'Konflik di file milik kita:\n\n%s\n\nCara menyelesaikan: docs/PANDUAN.md → "Mengambil fitur baru dari repo asli".\n' \
+                "$(printf -- '- `%s`\n' $LEFT)" | gh issue create --title "$T" --body-file -
+            fi
+            exit 1
+          fi
+          if [ -f .git/MERGE_HEAD ]; then git commit -q --no-edit; elif ! git diff --cached --quiet; then git commit -q --amend --no-edit; fi
+
+          for f in server.js lib/*.js lib/social/*.js public/*.js; do if [ -e "$f" ]; then node --check "$f"; fi; done
+          for f in deploy/*.sh; do bash -n "$f"; done
+          npm test
+
+          git push -q origin "$BR"
+          echo "branch=$BR" >> "$GITHUB_OUTPUT"
+          {
+            echo "Fitur baru dari [upstream](https://github.com/Fauzanmf/content-office) (otomatis)."
+            echo; echo "### Commit upstream"; git log --format='- %h %s' "origin/main..$UP"
+            echo; echo "### Kunci baru di .env.example (cek apakah perlu diisi lewat deploy/setup-vps.sh)"
+            git diff origin/main HEAD -- .env.example | grep -E '^\+[A-Z_]+=' | sed 's/^+/- `/; s/$/`/' || echo "- (tidak ada)"
+            echo; echo "Merge PR ini → deploy otomatis (ditunda bila ada video sedang dirender)."
+          } > /tmp/body.md
+
+      - name: Buka Pull Request & jalankan Cek kode
+        if: steps.merge.outputs.branch
+        env:
+          BR: ${{ steps.merge.outputs.branch }}
+        run: |
+          set -euo pipefail
+          if ! gh pr create --base main --head "$BR" --title "Sinkron upstream (${BR#sync/upstream-})" --body-file /tmp/body.md; then
+            echo "::warning::Actions belum boleh membuat PR (Settings → Actions → General → Allow GitHub Actions to create pull requests)."
+            gh issue create --title "Sinkron upstream ${BR#sync/upstream-} siap di-merge" \
+              --body "Buka PR: ${{ github.server_url }}/${{ github.repository }}/compare/main...$BR"
+          fi
+          # Event dari GITHUB_TOKEN tidak memicu workflow lain, kecuali workflow_dispatch.
+          # Job deploy tidak jalan karena dibatasi ke refs/heads/main.
+          gh workflow run deploy.yml --ref "$BR"

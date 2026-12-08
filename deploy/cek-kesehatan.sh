@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Papan skor kesehatan Kantor Digital. Terpasang sebagai /usr/local/bin/kantor-cek.  Pakai: sudo kantor-cek
 # ✅ = aman  ⚠️ = perlu perhatian (tidak menggagalkan)  ❌ = harus diperbaiki
-set -uo pipefail
+# Tanpa pipefail: setiap cek memakai status perintah TERAKHIR di pipanya. Dengan pipefail, `grep -q`
+# yang berhenti lebih awal membuat perintah di depannya kena SIGPIPE dan cek salah dilaporkan ❌.
+set -u
 APP_DIR=/home/kantor/kantor-digital
 ENVF=$APP_DIR/.env
 DOMAIN=$(cat /etc/kantor/domain 2>/dev/null || echo "")
@@ -18,14 +20,14 @@ check() { if eval "$2" >/dev/null 2>&1; then pass "$1"; else fail "$1" "$3"; fi;
 echo; echo "🔒 KEAMANAN"
 check "Firewall aktif, hanya 22/80/443 terbuka" \
   "ufw status | grep -q 'Status: active' && [ -z \"\$(ufw status | awk 'NR>4 && \$2 ~ /ALLOW/ {print \$1}' | grep -vE '^(22|80|443|OpenSSH)(/tcp)?$')\" ]" \
-  "sudo kantor-setup"
+  "Dari laptop: bash deploy/pasang.sh"
 check "Aplikasi hanya mendengar di 127.0.0.1:$PORT (tertutup dari internet)" \
   "ss -tlnH \"sport = :$PORT\" | awk '{print \$4}' | grep -q . && ! ss -tlnH \"sport = :$PORT\" | awk '{print \$4}' | grep -vqE '^(127\\.0\\.0\\.1|\\[::1\\]):'" \
   "Isi HOST=127.0.0.1 di .env lalu: sudo systemctl restart kantor-digital"
 check "SSH: login root dimatikan" "sshd -T | grep -qx 'permitrootlogin no'" "Jalankan deploy/pasang.sh dari laptop agar kunci SSH terpasang"
 check "SSH: login password dimatikan" "sshd -T | grep -qx 'passwordauthentication no'" "Jalankan deploy/pasang.sh dari laptop agar kunci SSH terpasang"
 check "fail2ban aktif (SSH + login web)" "fail2ban-client status sshd && fail2ban-client status nginx-limit-req" "sudo systemctl restart fail2ban"
-check "Update keamanan otomatis aktif" "grep -q 'Unattended-Upgrade \"1\"' /etc/apt/apt.conf.d/20auto-upgrades" "sudo kantor-setup"
+check "Update keamanan otomatis aktif" "grep -q 'Unattended-Upgrade \"1\"' /etc/apt/apt.conf.d/20auto-upgrades" "Dari laptop: bash deploy/pasang.sh"
 check "File .env hanya bisa dibaca user kantor (600)" "[ \"\$(stat -c %a $ENVF)\" = 600 ]" "sudo chmod 600 $ENVF"
 ACCESS=$(env_get ACCESS_TOKEN)
 check "Token login kuat (≥ 32 karakter)" "[ \${#ACCESS} -ge 32 ]" "Ganti ACCESS_TOKEN di .env: openssl rand -hex 32 → sudo systemctl restart kantor-digital"
@@ -35,14 +37,14 @@ check "Mode tanpa login TIDAK aktif" "! grep -qE '^ALLOW_NO_AUTH=(1|true|yes)' $
 echo; echo "🌐 WEB & HTTPS ($DOMAIN)"
 if [ -n "$DOMAIN" ]; then
   H=$(curl -sSI --max-time 10 "https://$DOMAIN/" 2>/dev/null || true)
-  check "HTTPS bisa dibuka" "echo \"\$H\" | head -1 | grep -qE ' 200'" "Cek DNS A record → IP VPS, lalu jalankan: sudo kantor-setup"
+  check "HTTPS bisa dibuka" "echo \"\$H\" | head -1 | grep -qE ' 200'" "Cek DNS A record → IP VPS, lalu dari laptop: bash deploy/pasang.sh"
   check "HTTP otomatis dialihkan ke HTTPS" "curl -sI --max-time 10 http://$DOMAIN/ | head -1 | grep -qE ' 30[18]'" "sudo certbot --nginx --redirect -d $DOMAIN"
   for h in strict-transport-security content-security-policy x-frame-options x-content-type-options; do
-    check "Header keamanan: $h" "echo \"\$H\" | grep -qi '^$h:'" "sudo kantor-setup"
+    check "Header keamanan: $h" "echo \"\$H\" | grep -qi '^$h:'" "Dari laptop: bash deploy/pasang.sh"
   done
-  check "Versi nginx disembunyikan" "! echo \"\$H\" | grep -qiE '^server: nginx/[0-9]'" "sudo kantor-setup"
+  check "Versi nginx disembunyikan" "! echo \"\$H\" | grep -qiE '^server: nginx/[0-9]'" "Dari laptop: bash deploy/pasang.sh"
   check "API menolak akses tanpa login (401)" "[ \"\$(curl -s -o /dev/null -w '%{http_code}' https://$DOMAIN/api/state)\" = 401 ]" "Pastikan ACCESS_TOKEN terisi di .env"
-  check "File rahasia tidak bisa diunduh (/.env)" "[ \"\$(curl -s -o /dev/null -w '%{http_code}' https://$DOMAIN/.env)\" = 404 ]" "sudo kantor-setup"
+  check "File rahasia tidak bisa diunduh (/.env)" "[ \"\$(curl -s -o /dev/null -w '%{http_code}' https://$DOMAIN/.env)\" = 404 ]" "Dari laptop: bash deploy/pasang.sh"
   END=$(echo | openssl s_client -servername "$DOMAIN" -connect "$DOMAIN:443" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
   if [ -n "$END" ]; then
     DAYS=$(( ($(date -d "$END" +%s) - $(date +%s)) / 86400 ))
@@ -50,30 +52,32 @@ if [ -n "$DOMAIN" ]; then
     else fail "Sertifikat HTTPS tinggal $DAYS hari" "sudo certbot renew"; fi
   fi
 else
-  fail "Domain belum diatur" "sudo kantor-setup"
+  fail "Domain belum diatur" "Dari laptop: bash deploy/pasang.sh"
 fi
 
 echo; echo "⚙️  LAYANAN"
 check "Kantor Digital berjalan" "systemctl is-active -q kantor-digital" "sudo journalctl -u kantor-digital -n 50"
-check "Berjalan sebagai user kantor (bukan root)" "[ \"\$(systemctl show -p User --value kantor-digital)\" = kantor ]" "sudo kantor-setup"
+check "Berjalan sebagai user kantor (bukan root)" "[ \"\$(systemctl show -p User --value kantor-digital)\" = kantor ]" "Dari laptop: bash deploy/pasang.sh"
 check "nginx sehat" "nginx -t" "sudo nginx -t   (lihat pesan error)"
-if journalctl -u kantor-digital -n 300 --no-pager 2>/dev/null | grep 'berjalan di' | tail -1 | grep -q 'mode: live'; then
-  pass "Claude Code terhubung (mode: live)"
+if ! journalctl -u kantor-digital -n 300 --no-pager 2>/dev/null | grep 'berjalan di' | tail -1 | grep -q 'mode: live'; then
+  fail "Claude Code tidak ditemukan oleh aplikasi" "Dari laptop: bash deploy/pasang.sh"
+elif [ -z "$(env_get CLAUDE_CODE_OAUTH_TOKEN)" ] && [ ! -s /home/kantor/.claude/.credentials.json ]; then
+  fail "Claude Code belum login (agen belum bisa bekerja)" "Isi CLAUDE_CODE_OAUTH_TOKEN di deploy/vps.env (laptop: claude setup-token) → bash deploy/pasang.sh"
 else
-  fail "Claude Code belum terhubung" "sudo -iu kantor claude setup-token → isi CLAUDE_CODE_OAUTH_TOKEN di .env → sudo systemctl restart kantor-digital"
+  pass "Claude Code terpasang & login (mode: live)"
 fi
-check "ffmpeg versi 7 atau lebih baru" "ffmpeg -version | head -1 | grep -qE 'version n?([7-9]|[1-9][0-9])\\.'" "sudo kantor-setup"
-check "Lemo-Opuscar terpasang" "find /home/kantor/.claude/plugins -path '*skills/lemo-opuscar/scripts/setup.sh' | grep -q ." "sudo kantor-setup"
+check "ffmpeg versi 7 atau lebih baru" "ffmpeg -version | head -1 | grep -qE 'version n?([7-9]|[1-9][0-9])\\.'" "Dari laptop: bash deploy/pasang.sh"
+check "Lemo-Opuscar terpasang" "find /home/kantor/.claude/plugins -path '*skills/lemo-opuscar/scripts/setup.sh' | grep -q ." "Dari laptop: bash deploy/pasang.sh"
 VER=$(sudo -u kantor git -C $APP_DIR log -1 --format='%h %cr' 2>/dev/null)
 pass "Versi kode: $VER"
 
 echo; echo "💾 SUMBER DAYA"
 FREE_GB=$(df -BG --output=avail / | tail -1 | tr -dc 0-9)
 USED_PCT=$(df --output=pcent / | tail -1 | tr -dc 0-9)
-if [ "$FREE_GB" -lt 3 ]; then fail "Disk tersisa ${FREE_GB} GB (${USED_PCT}% terpakai) — render ditolak" "Aktifkan arsip Telegram (sudo kantor-telegram) atau hapus job lama dari UI"
+if [ "$FREE_GB" -lt 3 ]; then fail "Disk tersisa ${FREE_GB} GB (${USED_PCT}% terpakai) — render ditolak" "Isi TELEGRAM_BOT_TOKEN di deploy/vps.env → bash deploy/pasang.sh, atau hapus job lama dari UI"
 elif [ "$FREE_GB" -lt 8 ]; then note "Disk tersisa ${FREE_GB} GB (${USED_PCT}% terpakai)" "Pastikan arsip Telegram aktif; pertimbangkan upgrade disk"
 else pass "Disk tersisa ${FREE_GB} GB (${USED_PCT}% terpakai)"; fi
-check "Swap aktif" "swapon --show | grep -q ." "sudo kantor-setup"
+check "Swap aktif" "swapon --show | grep -q ." "Dari laptop: bash deploy/pasang.sh"
 SWAP_PCT=$(free | awk '/Swap/ {if ($2>0) printf "%d", $3*100/$2; else print 0}')
 if [ "$SWAP_PCT" -gt 50 ]; then note "Swap terpakai ${SWAP_PCT}%" "RAM sering penuh. Jika terus terjadi: upgrade ke 4 GB"; else pass "Swap terpakai ${SWAP_PCT}%"; fi
 JOBS_MB=$(du -sm $APP_DIR/data/jobs 2>/dev/null | cut -f1); pass "Folder video: ${JOBS_MB:-0} MB"
@@ -84,14 +88,14 @@ if [ -n "$(env_get TELEGRAM_BOT_TOKEN)" ] && [ -n "$(env_get TELEGRAM_CHAT_ID)" 
   ERR=$(node -e 'const s=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));const j=(s.jobs||[]).filter(x=>x.archive&&x.archive.status==="error");console.log(j.length)' "$APP_DIR/data/state.json" 2>/dev/null || echo 0)
   if [ "$ERR" != 0 ]; then note "$ERR job gagal diarsipkan" "Buka job di UI → tombol 'Arsipkan ulang'"; else pass "Tidak ada arsip yang gagal"; fi
 else
-  note "Arsip Telegram belum diatur (file kerja tidak dihapus, disk cepat penuh)" "sudo kantor-telegram"
+  note "Arsip Telegram belum diatur (file kerja tidak dihapus, disk cepat penuh)" "Isi TELEGRAM_BOT_TOKEN di deploy/vps.env (laptop) → bash deploy/pasang.sh"
 fi
 LAST=$(ls -t /var/backups/kantor/kantor-*.tar.gz 2>/dev/null | head -1)
 if [ -n "$LAST" ] && [ $(( $(date +%s) - $(stat -c %Y "$LAST") )) -lt 172800 ]; then pass "Backup lokal terbaru: $(basename "$LAST")"
 else fail "Backup harian tidak berjalan" "sudo /etc/cron.daily/kantor-backup"; fi
 check "CI/CD: kunci GitHub Actions terpasang (terkunci ke kantor-update)" \
   "grep -q '^restrict,command=\"sudo /usr/local/bin/kantor-update' /home/deployer/.ssh/authorized_keys" \
-  "Hapus /home/deployer/.ssh/authorized_keys lalu jalankan: sudo kantor-setup"
+  "Hapus /home/deployer/.ssh/authorized_keys lalu dari laptop: bash deploy/pasang.sh"
 
 TOTAL=$((PASS+FAIL))
 echo

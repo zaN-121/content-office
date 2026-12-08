@@ -36,24 +36,26 @@ flowchart LR
 
 ---
 
-## 2. Pemasangan pertama (±30 menit)
+## 2. Pemasangan & pengaturan: satu file, satu perintah
 
-**Siapkan dulu:** IP VPS dan password root dari Sumopod, domain Anda, dan akun Telegram.
+**Semua pengaturan server ada di satu file:** `deploy/vps.env` di laptop. File ini berisi rahasia dan tidak ikut ke git; contohnya ada di `deploy/vps.env.example`.
+**Satu-satunya perintah:** `bash deploy/pasang.sh`. Perintah yang sama dipakai untuk pemasangan pertama dan untuk setiap perubahan pengaturan.
 
-| # | Langkah | Di mana | Bukti selesai |
-|---|---|---|---|
-| 1 | Buat **A record** domain (mis. `kantor.domainanda.com`) yang mengarah ke IP VPS | Panel DNS domain | `ping kantor.domainanda.com` menampilkan IP VPS |
-| 2 | `bash deploy/pasang.sh <IP-VPS>` | Terminal laptop, di folder proyek | Skrip berjalan sampai akhir |
-| 3 | Jawab pertanyaan skrip: domain, email, lalu tempel **deploy key** di GitHub (link-nya dicetak) | Browser | Skrip lanjut sendiri |
-| 4 | Login Claude: buka link yang muncul, lalu tempel token `sk-ant-oat…` | Browser + terminal | "Token Claude disimpan" |
-| 5 | Tempel **3 GitHub Secrets** yang dicetak skrip (`VPS_HOST`, `VPS_KNOWN_HOSTS`, `VPS_SSH_KEY`) | GitHub → Settings → Secrets → Actions | Ketiganya muncul di daftar secret |
-| 6 | **Simpan TOKEN LOGIN** yang ditampilkan di akhir ke password manager | — | Bisa login di `https://domain` |
-| 7 | `ssh kantor-vps sudo kantor-telegram` → ikuti 4 langkah di Telegram | Terminal + Telegram | Pesan "✅ Kantor Digital terhubung" muncul di channel |
-| 8 | `ssh kantor-vps sudo kantor-cek` | Terminal | **SKOR: semua ✅ → "Status: SIAP LIVE"** |
+| Isi di `deploy/vps.env` | Dari mana |
+|---|---|
+| `VPS_IP`, `VPS_USER` | Panel Sumopod (user biasanya `ubuntu`) |
+| `DOMAIN`, `EMAIL` | Domain yang A record-nya sudah mengarah ke VPS; email untuk sertifikat HTTPS |
+| `ACCESS_TOKEN` | Kosongkan: dibuat otomatis lalu tersimpan di file ini. **Ini token login kantor Anda.** |
+| `CLAUDE_CODE_OAUTH_TOKEN` | `claude setup-token` di terminal laptop. Kalau browser tidak terbuka, tekan `c` untuk menyalin link. Hasilnya `sk-ant-oat…`. |
+| `TELEGRAM_BOT_TOKEN` | Opsional. Ambil dari @BotFather, buat channel private, jadikan bot admin, lalu kirim 1 pesan di channel. `TELEGRAM_CHAT_ID` diisi otomatis. |
 
-> Setelah langkah 2, login root dan login dengan password dimatikan. Masuk ke server selalu lewat `ssh kantor-vps`. Kuncinya ada di `~/.ssh/kantor_vps` di laptop: **cadangkan file ini**. Kalau hilang, masuk lewat konsol web Sumopod.
+**Yang dikerjakan `pasang.sh` sendiri:** memasang kunci SSH (password VPS diminta sekali saja), mendaftarkan deploy key ke GitHub, memasang dan mengamankan server, mengisi 3 GitHub Secrets untuk CI/CD, dan mendeteksi Chat ID Telegram. Di akhir, ia menampilkan papan skor `kantor-cek`.
 
-Kalau ada langkah yang terputus, jalankan ulang perintah yang sama. Semua skrip aman dijalankan berulang kali.
+**Selesai jika** papan skor di akhir menunjukkan **"Status: SIAP LIVE"** dan `https://DOMAIN` bisa dibuka dengan `ACCESS_TOKEN`.
+
+> Login root dan login dengan password ke server dimatikan. Masuk ke server lewat `ssh kantor-vps`, dengan kunci di `~/.ssh/kantor_vps`. **Cadangkan file kunci ini dan `deploy/vps.env`.** Kalau kunci hilang, masuk lewat konsol web Sumopod.
+
+Kalau koneksi putus, pemasangan tetap berjalan di server. Jalankan lagi perintah yang sama untuk menyambung, dan langkah yang sudah selesai akan dilewati.
 
 ---
 
@@ -67,11 +69,25 @@ Kalau ada langkah yang terputus, jalankan ulang perintah yang sama. Semua skrip 
 | Mengecek kesehatan server | `ssh kantor-vps sudo kantor-cek` |
 | Melihat log aplikasi | `ssh kantor-vps sudo journalctl -u kantor-digital -f` |
 | Me-restart aplikasi | `ssh kantor-vps sudo systemctl restart kantor-digital` (video yang sedang jalan akan gagal dan bisa di-**Ulangi**) |
-| Mengganti token login | `ssh kantor-vps` → `sudo nano /home/kantor/kantor-digital/.env` → ganti `ACCESS_TOKEN` (`openssl rand -hex 32`) → restart. Semua sesi otomatis logout. |
+| Mengganti token login | Kosongkan `ACCESS_TOKEN` di `deploy/vps.env` → `bash deploy/pasang.sh` (token baru dibuat). Semua sesi otomatis logout. |
 | Melihat arsip sebuah video | Buka job di UI → link **"Buka di Telegram ↗"**, atau cari `#job_<id>` di channel |
 | Mengambil lagi file kerja | Cukup minta **revisi** di UI; file diambil otomatis. Bisa juga lewat tombol **📥 Pulihkan file kerja**. |
 | Memulihkan file tanpa server | Unduh semua part dari Telegram → `cat *.part* > arsip.tar.gz && tar -xzf arsip.tar.gz`. Daftar lengkap ada di `index.json` yang ter-pin. |
-| Menerapkan perubahan file `deploy/` | Demi keamanan, file yang dijalankan sebagai root tidak ikut ter-update otomatis. Jalankan `ssh kantor-vps sudo kantor-setup`. Perintah ini mengambil versi terbaru langsung dari GitHub dan menampilkan file `deploy/` yang berubah. |
+| Mengubah pengaturan (token, domain, Telegram) atau menerapkan perubahan file `deploy/` | Edit `deploy/vps.env` → `bash deploy/pasang.sh`. File yang dijalankan sebagai root sengaja tidak ikut ter-update lewat CI. |
+| Menghubungkan YouTube (upload otomatis) | Sekali saja: buat OAuth client (Web application) di Google Cloud, aktifkan **YouTube Data API v3**, isi Redirect URI `https://DOMAIN/api/oauth/youtube/callback`. Lalu di aplikasi: tab **CEO → Hubungan eksternal → Mulai setup YouTube** → tempel Client ID & Secret → **Simpan**; lalu **Sosmed → pilih divisi → Akun & Pengaturan → Hubungkan**. `PUBLIC_URL` sudah diisi otomatis oleh `pasang.sh`. Client & token disimpan terenkripsi di `data/secrets/` (ikut backup harian). Jangan isi `GOOGLE_CLIENT_*` di `.env`: nilai `.env` bisa terbaca agen. |
+
+### Mengambil fitur baru dari repo asli (upstream)
+
+Kode aplikasi (`lib/`, `public/`, `server.js`, `README.md`) **milik upstream** [Fauzanmf/content-office](https://github.com/Fauzanmf/content-office): jangan diubah di repo ini. Perbaikan aplikasi dikirim sebagai PR ke upstream lewat remote `fork`, lalu turun saat sinkron. Yang milik kita hanya `deploy/`, `.github/workflows/`, dan `docs/PANDUAN.md`. Karena itu sinkron hampir tidak pernah konflik.
+
+| Saya ingin… | Caranya |
+|---|---|
+| Sinkron otomatis | Workflow **Sinkron upstream** berjalan tiap Senin. Ada perubahan → muncul **Pull Request** `sync/upstream-…` → tunggu "Cek kode" hijau → **Merge** → deploy otomatis. Konflik → muncul **Issue**; selesaikan manual (baris berikut). |
+| Sinkron sekarang | Actions → **Sinkron upstream** → **Run workflow** |
+| Sinkron manual (saat konflik) | `git fetch upstream && git switch -c sync/upstream-manual origin/main && git merge upstream/main`. Untuk `lib/ public/ server.js .env.example README.md` ambil versi upstream: `git checkout --theirs -- <file>`. `.github/workflows/ci.yml` dari upstream selalu dihapus (`git rm`). Lalu PR seperti biasa. |
+| Setelah sinkron mengubah `.env.example` | Kunci baru di `.env.example` **tidak** otomatis masuk ke `.env` server. Bila PR menyebut kunci baru yang perlu diisi, tambahkan lewat `deploy/setup-vps.sh` lalu `bash deploy/pasang.sh`. |
+
+`deploy/deploy.sh` dan `deploy/sudoers-kantor` berasal dari upstream dan **tidak dipakai** di server kita (kita memakai `kantor-update`); dibiarkan agar sinkron tidak konflik.
 
 ### Apa yang terjadi pada sebuah video
 1. Brainstorm → Script → Studio (render) → QC. File kerja (±100 MB per video) dibuat di VPS.
@@ -143,9 +159,9 @@ Semua angka ini tampil di `sudo kantor-cek` dan di tab **Ruang Server** di aplik
 | Deploy key read-only | Server tidak bisa mengubah repo |
 | Update keamanan otomatis harian | Celah keamanan OS yang sudah diketahui |
 | Backup harian `state.json` + `.env` (lokal, 14 hari) + `state.json` ke Telegram | Data hilang karena kesalahan |
-| Skrip root (`kantor-setup`, `kantor-cek`) tidak memercayai isi folder milik `kantor` | Agen yang disusupi menaikkan hak menjadi root |
+| Skrip root (`setup-vps.sh`, `kantor-cek`) tidak memercayai isi folder milik `kantor` | Agen yang disusupi menaikkan hak menjadi root |
 
 ### Risiko yang masih tersisa (sengaja diterima)
-- **Agen Claude berjalan dengan izin penuh sebagai user `kantor`.** Kalau agen membaca konten jahat (prompt injection), ia bisa mengubah atau menghapus data kantor dan membaca `.env`. Token login dan token bot Telegram sudah **tidak** diteruskan ke agen, tetapi agen yang sengaja mencari masih bisa membacanya dari file `.env`. Batasnya: agen **tidak bisa** menjadi root, menyentuh user lain, atau membuka port baru. Kalau ini terjadi: ganti `ACCESS_TOKEN`, cabut bot di @BotFather (`/revoke`), lalu `sudo kantor-telegram`.
+- **Agen Claude berjalan dengan izin penuh sebagai user `kantor`.** Kalau agen membaca konten jahat (prompt injection), ia bisa mengubah atau menghapus data kantor dan membaca `.env`. Token login dan token bot Telegram sudah **tidak** diteruskan ke agen, tetapi agen yang sengaja mencari masih bisa membacanya dari file `.env`. Batasnya: agen **tidak bisa** menjadi root, menyentuh user lain, atau membuka port baru. Kalau ini terjadi: ganti `ACCESS_TOKEN`, cabut token bot di @BotFather (`/revoke`), isi nilai baru di `deploy/vps.env`, lalu `bash deploy/pasang.sh`.
 - **Siapa pun yang bisa push ke repo** bisa menjalankan kode sebagai `kantor` dan memicu deploy, tetapi tidak bisa menjadi root. Kalau suatu saat ada orang lain yang punya akses tulis, pindahkan 3 secret ke GitHub **Environment** `production` dengan reviewer wajib (Settings → Environments), lalu tambahkan `environment: production` di job deploy.
 - **Koneksi SSH pertama** dari `pasang.sh` memercayai kunci host VPS apa adanya. Kalau ingin lebih ketat, cocokkan sidik jari kunci host dengan yang tertera di konsol Sumopod.

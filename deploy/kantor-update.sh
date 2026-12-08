@@ -23,9 +23,8 @@ echo "Kode: $OLD → $NEW"
 # File yang dijalankan sebagai root TIDAK diperbarui otomatis (agar akses GitHub ≠ akses root ke server).
 for pair in "deploy/kantor-digital.service:/etc/systemd/system/kantor-digital.service" \
             "deploy/kantor-update.sh:/usr/local/bin/kantor-update" \
-            "deploy/cek-kesehatan.sh:/usr/local/bin/kantor-cek" \
-            "deploy/atur-telegram.sh:/usr/local/bin/kantor-telegram"; do
-  cmp -s "$APP_DIR/${pair%%:*}" "${pair#*:}" || echo "::notice::${pair%%:*} berubah — terapkan dengan: ssh kantor-vps sudo kantor-setup"
+            "deploy/cek-kesehatan.sh:/usr/local/bin/kantor-cek"; do
+  cmp -s "$APP_DIR/${pair%%:*}" "${pair#*:}" || echo "::notice::${pair%%:*} berubah — terapkan dari laptop: bash deploy/pasang.sh"
 done
 
 BUSY=$(app "node -e '

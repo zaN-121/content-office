@@ -31,11 +31,11 @@ jobs:
 
       - name: Sintaks JavaScript & skrip
         run: |
-          for f in server.js lib/*.js public/*.js; do node --check "$f"; done
+          for f in server.js lib/*.js lib/social/*.js public/*.js; do node --check "$f"; done
           for f in deploy/*.sh; do bash -n "$f"; done
 
-      - name: Unit test arsip
-        run: node lib/archive.test.js
+      - name: Unit test
+        run: npm test
 
       - name: Smoke test server (mode simulasi)
         env:

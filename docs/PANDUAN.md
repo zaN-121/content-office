@@ -74,6 +74,20 @@ Kalau koneksi putus, pemasangan tetap berjalan di server. Jalankan lagi perintah
 | Mengambil lagi file kerja | Cukup minta **revisi** di UI; file diambil otomatis. Bisa juga lewat tombol **📥 Pulihkan file kerja**. |
 | Memulihkan file tanpa server | Unduh semua part dari Telegram → `cat *.part* > arsip.tar.gz && tar -xzf arsip.tar.gz`. Daftar lengkap ada di `index.json` yang ter-pin. |
 | Mengubah pengaturan (token, domain, Telegram) atau menerapkan perubahan file `deploy/` | Edit `deploy/vps.env` → `bash deploy/pasang.sh`. File yang dijalankan sebagai root sengaja tidak ikut ter-update lewat CI. |
+| Menghubungkan YouTube (upload otomatis) | Sekali saja: buat OAuth client (Web application) di Google Cloud, aktifkan **YouTube Data API v3**, isi Redirect URI `https://DOMAIN/api/oauth/youtube/callback`. Lalu di aplikasi: **Sosmed → Pengaturan → ⚙️ Setup YouTube** → tempel Client ID & Secret → **Hubungkan** per divisi. `PUBLIC_URL` sudah diisi otomatis oleh `pasang.sh`. Client & token disimpan terenkripsi di `data/secrets/` (ikut backup harian). Jangan isi `GOOGLE_CLIENT_*` di `.env`: nilai `.env` bisa terbaca agen. |
+
+### Mengambil fitur baru dari repo asli (upstream)
+
+Kode aplikasi (`lib/`, `public/`, `server.js`, `README.md`) **milik upstream** [Fauzanmf/content-office](https://github.com/Fauzanmf/content-office): jangan diubah di repo ini. Perbaikan aplikasi dikirim sebagai PR ke upstream lewat remote `fork`, lalu turun saat sinkron. Yang milik kita hanya `deploy/`, `.github/workflows/`, dan `docs/PANDUAN.md`. Karena itu sinkron hampir tidak pernah konflik.
+
+| Saya ingin… | Caranya |
+|---|---|
+| Sinkron otomatis | Workflow **Sinkron upstream** berjalan tiap Senin. Ada perubahan → muncul **Pull Request** `sync/upstream-…` → tunggu "Cek kode" hijau → **Merge** → deploy otomatis. Konflik → muncul **Issue**; selesaikan manual (baris berikut). |
+| Sinkron sekarang | Actions → **Sinkron upstream** → **Run workflow** |
+| Sinkron manual (saat konflik) | `git fetch upstream && git switch -c sync/upstream-manual origin/main && git merge upstream/main`. Untuk `lib/ public/ server.js .env.example README.md` ambil versi upstream: `git checkout --theirs -- <file>`. `.github/workflows/ci.yml` dari upstream selalu dihapus (`git rm`). Lalu PR seperti biasa. |
+| Setelah sinkron mengubah `.env.example` | Kunci baru di `.env.example` **tidak** otomatis masuk ke `.env` server. Bila PR menyebut kunci baru yang perlu diisi, tambahkan lewat `deploy/setup-vps.sh` lalu `bash deploy/pasang.sh`. |
+
+`deploy/deploy.sh` dan `deploy/sudoers-kantor` berasal dari upstream dan **tidak dipakai** di server kita (kita memakai `kantor-update`); dibiarkan agar sinkron tidak konflik.
 
 ### Apa yang terjadi pada sebuah video
 1. Brainstorm → Script → Studio (render) → QC. File kerja (±100 MB per video) dibuat di VPS.

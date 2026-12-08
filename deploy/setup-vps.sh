@@ -193,6 +193,8 @@ if [ ! -f "$ENVF" ]; then
 fi
 # Nilai dari deploy/vps.env selalu menang (satu sumber kebenaran: file di laptop).
 set_env COOKIE_SECURE 1
+# Alamat publik untuk redirect OAuth YouTube: https://DOMAIN/api/oauth/youtube/callback
+set_env PUBLIC_URL "https://$DOMAIN"
 for k in ACCESS_TOKEN CLAUDE_CODE_OAUTH_TOKEN TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID; do
   v=$(conf $k)
   [[ "$v" =~ ^[A-Za-z0-9_:.-]*$ ]] || die "$k di deploy/vps.env berisi karakter tidak valid"
@@ -258,9 +260,11 @@ if [ ! -s /home/deployer/.ssh/authorized_keys ] || [ "$(conf ROTATE_CI)" = 1 ]; 
 fi
 cat > /etc/cron.daily/kantor-backup <<EOF
 #!/bin/sh
-# Cadangan harian state.json + .env (14 hari). Video & file kerja diarsip ke Telegram oleh aplikasi.
+# Cadangan harian state.json + .env + data/secrets (14 hari). Video & file kerja diarsip ke Telegram oleh aplikasi.
+# data/secrets berisi kunci enkripsi token YouTube: tanpanya semua akun harus dihubungkan ulang.
+umask 077
 d=/var/backups/kantor; mkdir -p \$d; chmod 700 \$d
-tar -czf \$d/kantor-\$(date +%F).tar.gz -C $APP_DIR .env data/state.json 2>/dev/null && chmod 600 \$d/*.tar.gz
+tar -czf \$d/kantor-\$(date +%F).tar.gz -C $APP_DIR --ignore-failed-read .env data/state.json data/secrets 2>/dev/null
 find \$d -name 'kantor-*.tar.gz' -mtime +14 -delete
 EOF
 chmod 755 /etc/cron.daily/kantor-backup && /etc/cron.daily/kantor-backup

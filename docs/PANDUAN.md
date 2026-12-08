@@ -74,7 +74,7 @@ Kalau koneksi putus, pemasangan tetap berjalan di server. Jalankan lagi perintah
 | Mengambil lagi file kerja | Cukup minta **revisi** di UI; file diambil otomatis. Bisa juga lewat tombol **📥 Pulihkan file kerja**. |
 | Memulihkan file tanpa server | Unduh semua part dari Telegram → `cat *.part* > arsip.tar.gz && tar -xzf arsip.tar.gz`. Daftar lengkap ada di `index.json` yang ter-pin. |
 | Mengubah pengaturan (token, domain, Telegram) atau menerapkan perubahan file `deploy/` | Edit `deploy/vps.env` → `bash deploy/pasang.sh`. File yang dijalankan sebagai root sengaja tidak ikut ter-update lewat CI. |
-| Menghubungkan YouTube (upload otomatis) | Sekali saja: buat OAuth client (Web application) di Google Cloud, aktifkan **YouTube Data API v3**, isi Redirect URI `https://DOMAIN/api/oauth/youtube/callback`. Lalu di aplikasi: **Sosmed → Pengaturan → ⚙️ Setup YouTube** → tempel Client ID & Secret → **Hubungkan** per divisi. `PUBLIC_URL` sudah diisi otomatis oleh `pasang.sh`. Client & token disimpan terenkripsi di `data/secrets/` (ikut backup harian). Jangan isi `GOOGLE_CLIENT_*` di `.env`: nilai `.env` bisa terbaca agen. |
+| Menghubungkan YouTube (upload otomatis) | Sekali saja: buat OAuth client (Web application) di Google Cloud, aktifkan **YouTube Data API v3**, isi Redirect URI `https://DOMAIN/api/oauth/youtube/callback`. Lalu di aplikasi: tab **CEO → Hubungan eksternal → Mulai setup YouTube** → tempel Client ID & Secret → **Simpan**; lalu **Sosmed → pilih divisi → Akun & Pengaturan → Hubungkan**. `PUBLIC_URL` sudah diisi otomatis oleh `pasang.sh`. Client & token disimpan terenkripsi di `data/secrets/` (ikut backup harian). Jangan isi `GOOGLE_CLIENT_*` di `.env`: nilai `.env` bisa terbaca agen. |
 
 ### Mengambil fitur baru dari repo asli (upstream)
 

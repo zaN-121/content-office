@@ -1178,7 +1178,7 @@
         el('span', { class: `pill ${!th ? 'queued' : th.status === 'applied' ? 'done' : th.status === 'failed' ? 'error' : busy ? 'running' : 'queued'}`, text: th ? THUMB_LABEL[th.status] || th.status : 'Belum didesain' }),
         busy ? null : el('button', { class: 'btn small', text: th ? 'Desain ulang' : 'Desain thumbnail', onclick: () => pubAction(j, 'thumbnail', {}, 'Sosmed mulai mendesain thumbnail.') }),
       ]),
-      hasFile(j, 'thumbnail-youtube.jpg') ? thumbEl(j, 'thumb', 'thumbnail-youtube.jpg') : null,
+      hasFile(j, 'thumbnail-youtube.jpg') ? thumbEl(j, 'ythumb', 'thumbnail-youtube.jpg') : null,
       th && th.error ? el('div', { class: 'small error', text: th.error }) : null,
     ]);
   }

@@ -377,6 +377,8 @@ Semua pengaturan ada di `.env.example` beserta penjelasannya. Yang paling sering
 | `MAX_TOTAL_CONCURRENCY` | `2` | Batas total semua tahap yang berjalan |
 | `TIMEOUT_*_MIN` | 15 / 20 / 150 / 15 | Batas waktu Brainstorm / Script / Studio / QC (menit). Naikkan `TIMEOUT_PRODUCTION_MIN` (misal 240) jika render sering timeout |
 | `MAX_TURNS_*` | 25 / 30 / 600 / 30 | Langkah maksimal Claude per tahap |
+| `CINEMA_AUTO_REDO` | `1` | Jika skor sinema QC di bawah ambang (atau QC minta perbaikan), Studio diulang otomatis **sekali**. Isi `0` untuk menghemat biaya |
+| `CINEMA_MIN_SCORE` | `20` | Ambang skor sinema (dari 30) |
 | `MONITOR_SERVICES` | — | Service systemd lain yang ikut dipantau, misal `nginx,mysql` (Linux) |
 | `MONITOR_INTERVAL_SEC` | `5` | Interval sampel Ruang Server |
 | `ASSISTANT_MODEL` | — | Model khusus asisten, misal `claude-sonnet-5-5` agar lebih hemat |

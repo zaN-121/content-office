@@ -16,6 +16,7 @@ const { AppSetup } = require('./lib/appsetup');
 const { createAdapters, PLATFORMS, PLATFORM_IDS } = require('./lib/social');
 const { Publisher, publicPublish, validTz } = require('./lib/publisher');
 const { createNotifier } = require('./lib/notify');
+const { cleanStyles } = require('./lib/lemo-styles');
 
 // ---------- persiapan ----------
 if (!cfg.accessToken && !cfg.allowNoAuth) {
@@ -271,6 +272,7 @@ function cleanDivision(b, partial = false) {
   if (req('format')) out.format = b.format === '16:9' ? '16:9' : '9:16';
   if (req('duration')) out.duration = Math.min(600, Math.max(10, parseInt(b.duration, 10) || 45));
   if (req('style')) out.style = str(b.style, 200);
+  if (b.styles !== undefined || !partial) Object.assign(out, cleanStyles(b.styles, b.styleMode));
   if (req('notes')) out.notes = str(b.notes, 800);
   if (req('channel')) out.channel = str(b.channel, 200);
   if (req('color')) out.color = /^#[0-9a-f]{6}$/i.test(b.color || '') ? b.color : '#6366f1';

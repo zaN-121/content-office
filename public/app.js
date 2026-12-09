@@ -1162,9 +1162,25 @@
       }),
   );
 
-  function thumbEl(j, cls = 'thumb') {
-    const f = (j.files || []).find((x) => x.name === 'thumbnail.jpg');
-    return f ? el('img', { class: cls, src: `/api/jobs/${j.id}/files/thumbnail.jpg?v=${Math.round(f.mtime)}`, alt: '', loading: 'lazy' }) : el('div', { class: `${cls} empty-thumb`, text: 'Tanpa gambar' });
+  function thumbEl(j, cls = 'thumb', name = 'thumbnail.jpg') {
+    const f = (j.files || []).find((x) => x.name === name);
+    return f ? el('img', { class: cls, src: `/api/jobs/${j.id}/files/${name}?v=${Math.round(f.mtime)}`, alt: '', loading: 'lazy' }) : el('div', { class: `${cls} empty-thumb`, text: 'Tanpa gambar' });
+  }
+  const hasFile = (j, name) => (j.files || []).some((x) => x.name === name);
+  const THUMB_LABEL = { designing: 'Sosmed sedang mendesain… 🎨', ready: 'Siap, dipasang saat video tayang', applying: 'Memasang ke YouTube…', applied: 'Terpasang di YouTube ✔', failed: 'Gagal didesain; YouTube memakai thumbnail otomatis' };
+  function thumbPanel(j) {
+    const th = j.publish.thumbnail;
+    if (!j.publish.targets.youtube) return null;
+    const busy = th && ['designing', 'applying'].includes(th.status);
+    return el('div', { class: 'ptarget' }, [
+      el('div', { class: 'item-head' }, [
+        el('b', { text: 'Thumbnail YouTube' }),
+        el('span', { class: `pill ${!th ? 'queued' : th.status === 'applied' ? 'done' : th.status === 'failed' ? 'error' : busy ? 'running' : 'queued'}`, text: th ? THUMB_LABEL[th.status] || th.status : 'Belum didesain' }),
+        busy ? null : el('button', { class: 'btn small', text: th ? 'Desain ulang' : 'Desain thumbnail', onclick: () => pubAction(j, 'thumbnail', {}, 'Sosmed mulai mendesain thumbnail.') }),
+      ]),
+      hasFile(j, 'thumbnail-youtube.jpg') ? thumbEl(j, 'thumb', 'thumbnail-youtube.jpg') : null,
+      th && th.error ? el('div', { class: 'small error', text: th.error }) : null,
+    ]);
   }
 
   function renderSocialQueue(d) {
@@ -1175,7 +1191,7 @@
     const sched = js.filter((j) => ['scheduled', 'uploading'].includes(j.publish.status)).sort((a, b) => a.publish.scheduledAt - b.publish.scheduledAt);
     const row = (j, actions) =>
       el('div', { class: 'qrow' }, [
-        thumbEl(j, 'qthumb'),
+        thumbEl(j, 'qthumb', hasFile(j, 'thumbnail-youtube.jpg') ? 'thumbnail-youtube.jpg' : 'thumbnail.jpg'),
         el('div', { class: 'qinfo', onclick: () => ((S.sosmed.jobId = j.id), renderSocial()) }, [
           el('div', { class: 'item-title', text: (j.publish.meta.youtube && j.publish.meta.youtube.title) || j.title || j.topic || 'Tanpa judul' }),
           el('div', { class: 'muted small', text: j.publish.status === 'waiting_approval' ? (j.publish.autoApproveAt ? `Terbit otomatis ${fmtAt(j.publish.autoApproveAt, d)} jika tidak ditolak` : `Lolos QC ${fmtTime(j.publish.createdAt)}`) : j.publish.error || Object.values(j.publish.targets).map((t) => t.error).filter(Boolean)[0] || (j.publish.scheduledAt ? fmtAt(j.publish.scheduledAt, d) : '') }),
@@ -1319,6 +1335,7 @@
         actions,
         reschedule,
         video,
+        thumbPanel(j),
         el('div', { class: 'ptargets' }, targets),
         ...metaForms,
       ]),

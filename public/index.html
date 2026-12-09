@@ -242,7 +242,18 @@
             <label>Warna ruang <input id="divColor" type="color" value="#6366f1" /></label>
           </div>
           <label>Kanal YouTube <span class="muted">(opsional)</span> <input id="divChannel" maxlength="200" placeholder="@namakanal atau URL kanal" /></label>
-          <label>Gaya Lemo-Opuscar <span class="muted">(opsional)</span> <input id="divStyle" maxlength="200" placeholder="Kosongkan agar Sutradara memilih" /></label>
+          <div class="style-field">
+            <span>Gaya Lemo-Opuscar <span class="muted">(opsional, maks 4)</span></span>
+            <details id="divStylePicker" class="style-picker">
+              <summary id="divStyleSummary">Biarkan Sutradara memilih</summary>
+              <input id="divStyleSearch" type="search" placeholder="Cari gaya, kategori, kegunaan…" />
+              <div id="divStyleGrid" class="style-grid"></div>
+            </details>
+            <div id="divStyleModeRow" class="checks hidden">
+              <label class="check"><input type="radio" name="divStyleMode" value="rotate" checked /> Rotasi: tiap video 1 gaya, bergiliran</label>
+              <label class="check"><input type="radio" name="divStyleMode" value="blend" /> Campur: gaya pertama dasar, lainnya aksen <span class="muted">(eksperimen)</span></label>
+            </div>
+          </div>
           <label>Catatan gaya kanal <span class="muted">(opsional)</span> <textarea id="divNotes" rows="2" maxlength="800" placeholder="Nada bicara, larangan, ciri khas, dsb."></textarea></label>
           <div class="row end">
             <button type="button" id="divCancel" class="btn ghost">Batal</button>

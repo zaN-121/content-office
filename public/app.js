@@ -13,6 +13,7 @@
     selectedJob: null,
     staff: null,
     editingDivision: null,
+    styleSel: [], // slug gaya terpilih di form divisi, urut sesuai urutan klik (pertama = dasar saat dicampur)
     es: null,
     monitor: null,
     usage: null,
@@ -592,6 +593,7 @@
             el('span', {}, [el('b', { text: String(act) }), ' aktif']),
             el('span', {}, [el('b', { text: String(done) }), ' selesai']),
             d.channel ? el('span', { text: d.channel }) : null,
+            d.styles?.length ? el('span', { text: `🎨 ${d.styles.map(styleName).join(d.styleMode === 'blend' ? ' + ' : ' / ')}` }) : null,
           ]),
           el('div', { class: 'item-actions' }, [
             el('button', { class: 'btn small primary', text: 'Beri perintah', onclick: (e) => (e.stopPropagation(), ($('cmdDivision').value = d.id), switchTab('command')) }),
@@ -615,6 +617,63 @@
     );
   }
 
+  // ---------- pemilih gaya Lemo-Opuscar ----------
+  // Katalog & poster: public/lemo-styles/ (dibuat scripts/sync-lemo-styles.mjs). Batas & validasi sama dengan lib/lemo-styles.js.
+  const MAX_STYLES = 4;
+  let styleCatalog = null;
+  const styleName = (slug) => styleCatalog?.find((s) => s.slug === slug)?.en || slug;
+  const styleText = (slugs) => (slugs || []).map(styleName).join(' + ');
+  async function loadStyleCatalog() {
+    if (styleCatalog) return styleCatalog;
+    const res = await fetch('/lemo-styles/catalog.json', { credentials: 'same-origin' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    styleCatalog = await res.json();
+    return styleCatalog;
+  }
+  const styleMode = () => document.querySelector('input[name="divStyleMode"]:checked')?.value || 'rotate';
+  function toggleStyle(slug) {
+    S.styleSel = S.styleSel.includes(slug) ? S.styleSel.filter((x) => x !== slug) : [...S.styleSel, slug].slice(0, MAX_STYLES);
+    renderStylePicker();
+  }
+  function styleCard(s) {
+    const on = S.styleSel.includes(s.slug);
+    const full = !on && S.styleSel.length >= MAX_STYLES;
+    return el('label', { class: `style-card${on ? ' on' : ''}${full ? ' off' : ''}`, title: s.line }, [
+      el('img', { src: `/lemo-styles/${s.slug}.webp`, alt: '', loading: 'lazy' }),
+      el('span', { class: 'style-name' }, [el('input', { type: 'checkbox', checked: on, disabled: full, onchange: () => toggleStyle(s.slug) }), el('span', { text: s.en })]),
+      el('span', { class: 'style-line', text: s.line }),
+      el('a', { class: 'style-demo', href: `https://lemomo-ai.github.io/lemo-opuscar/styles/${s.slug}/`, target: '_blank', rel: 'noopener', text: '▶ Demo', onclick: (e) => e.stopPropagation() }),
+    ]);
+  }
+  function renderStylePicker() {
+    const sel = S.styleSel;
+    const blend = styleMode() === 'blend' && sel.length > 1;
+    $('divStyleSummary').replaceChildren(
+      ...(sel.length ? sel.map((slug, i) => el('span', { class: 'pill', text: `${styleName(slug)}${blend && i === 0 ? ' · dasar' : ''}` })) : ['Biarkan Sutradara memilih']),
+    );
+    $('divStyleModeRow').classList.toggle('hidden', sel.length < 2);
+    const grid = $('divStyleGrid');
+    if (!styleCatalog) return;
+    const q = $('divStyleSearch').value.trim().toLowerCase();
+    const groups = new Map();
+    for (const s of styleCatalog) {
+      if (q && ![s.en, s.cn, s.category_en, s.line, ...(s.uses || [])].join(' ').toLowerCase().includes(q)) continue;
+      groups.set(s.category_en, [...(groups.get(s.category_en) || []), s]);
+    }
+    const top = grid.scrollTop;
+    grid.replaceChildren(
+      ...(groups.size
+        ? [...groups].flatMap(([cat, items]) => [el('h4', { class: 'style-cat', text: cat }), el('div', { class: 'style-cards' }, items.map(styleCard))])
+        : [el('div', { class: 'empty', text: 'Tidak ada gaya yang cocok.' })]),
+    );
+    grid.scrollTop = top;
+  }
+  $('divStyleSearch').oninput = renderStylePicker;
+  for (const r of document.querySelectorAll('input[name="divStyleMode"]')) r.onchange = renderStylePicker;
+  loadStyleCatalog()
+    .then(() => (renderStylePicker(), renderDivisionList(), renderJobList()))
+    .catch((err) => $('divStyleGrid').replaceChildren(el('div', { class: 'error', text: `Katalog gaya gagal dimuat: ${err.message}` })));
+
   const PALETTE = ['#6366f1', '#ec4899', '#14b8a6', '#f59e0b', '#8b5cf6', '#06b6d4', '#84cc16', '#f43f5e'];
   function openDivisionForm(d) {
     S.editingDivision = d ? d.id : null;
@@ -626,8 +685,14 @@
     $('divFormat').value = d?.format || '9:16';
     $('divDuration').value = d?.duration || 45;
     $('divColor').value = d?.color || PALETTE[S.divisions.length % PALETTE.length];
-    $('divStyle').value = d?.style || '';
-    $('divNotes').value = d?.notes || '';
+    // Gaya lama (teks bebas) dipindah ke catatan gaya; sejak ada katalog, field style dikosongkan saat disimpan.
+    const legacy = d?.style && !d?.styles?.length ? `Gaya: ${d.style}` : '';
+    $('divNotes').value = [legacy, d?.notes || ''].filter(Boolean).join('\n').slice(0, 800);
+    S.styleSel = [...(d?.styles || [])];
+    document.querySelector(`input[name="divStyleMode"][value="${d?.styleMode === 'blend' ? 'blend' : 'rotate'}"]`).checked = true;
+    $('divStyleSearch').value = '';
+    $('divStylePicker').open = false;
+    renderStylePicker();
     $('divChannel').value = d?.channel || '';
     $('divMsg').textContent = '';
     $('divisionForm').classList.remove('hidden');
@@ -650,7 +715,9 @@
       format: $('divFormat').value,
       duration: $('divDuration').value,
       color: $('divColor').value,
-      style: $('divStyle').value,
+      style: '',
+      styles: S.styleSel,
+      styleMode: styleMode(),
       notes: $('divNotes').value,
       channel: $('divChannel').value,
     };
@@ -719,7 +786,7 @@
             el('span', { class: 'item-title', text: j.title || j.topic || 'Ide baru (sedang dipikirkan)' }),
             el('span', { class: `pill ${j.status}`, text: STATUS_LABEL[j.status] || j.status }),
           ]),
-          el('div', { class: 'item-sub one', text: `${d?.name || 'Divisi terhapus'} · ${fmtTime(j.createdAt)}` }),
+          el('div', { class: 'item-sub one', text: [d?.name || 'Divisi terhapus', fmtTime(j.createdAt), j.style?.length ? `🎨 ${styleText(j.style)}` : ''].filter(Boolean).join(' · ') }),
           j.error ? el('div', { class: 'item-sub', style: 'color:#fca5a5', text: j.error }) : j.activity ? el('div', { class: 'item-sub', text: j.activity }) : null,
           stepBars(j),
         ]);
@@ -875,6 +942,7 @@
         kv([
           ['Divisi', d?.name || 'Divisi terhapus'],
           ['Dibuat', fmtTime(job.createdAt)],
+          ['Gaya', styleText(job.style)],
           ['Biaya', job.costUsd ? `≈ $${job.costUsd.toFixed(2)}` : ''],
           ['QC', job.qc ? (job.qc === 'siap' ? 'Siap diunggah' : 'Perlu perbaikan') : ''],
         ]),

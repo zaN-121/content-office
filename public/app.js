@@ -1034,10 +1034,6 @@
     office.selectStaff(o.staff && d ? `${d.id}:4` : null);
     if (d) office.focusDivision(d.id);
   }
-  // Upload ditahan selama render Studio (heavy) berjalan; lib/publisher.js tick().
-  const heavyJob = () => [...S.jobs.values()].find((x) => x.status === 'running' && S.stages[x.stageIndex]?.heavy);
-  const dueNow = (j) => j.publish.status === 'scheduled' && j.publish.scheduledAt <= Date.now();
-
   async function pubAction(job, act, body = {}, okMsg, msgId = 'socMsg') {
     try {
       const j = await api(`/api/jobs/${job.id}/publish/${act}`, { method: act === 'meta' ? 'PUT' : 'POST', body });
@@ -1161,8 +1157,7 @@
     const js = socialJobs(d.id);
     const waiting = js.filter((j) => j.publish.status === 'waiting_approval');
     const uploading = js.find((j) => j.publish.status === 'uploading');
-    const heldByRender = !uploading && js.some(dueNow) && heavyJob();
-    const status = pausedAll() ? 'Semua sosmed sedang dijeda dari Ruang CEO.' : social.paused ? 'Sosmed divisi ini sedang dijeda.' : uploading ? `Sedang mengunggah “${uploading.title || uploading.topic || 'video'}”.` : heldByRender ? 'Upload menunggu render Studio selesai, lalu berjalan otomatis.' : waiting.length ? `${waiting.length} video menunggu persetujuanmu.` : (social.targets || []).length ? 'Siap. Video yang lolos QC akan masuk meja ini.' : 'Belum ada platform tujuan. Atur di tab Akun & Pengaturan.';
+    const status = pausedAll() ? 'Semua sosmed sedang dijeda dari Ruang CEO.' : social.paused ? 'Sosmed divisi ini sedang dijeda.' : uploading ? `Sedang mengunggah “${uploading.title || uploading.topic || 'video'}”.` : waiting.length ? `${waiting.length} video menunggu persetujuanmu.` : (social.targets || []).length ? 'Siap. Video yang lolos QC akan masuk meja ini.' : 'Belum ada platform tujuan. Atur di tab Akun & Pengaturan.';
     const warn = connectionWarning(d);
     $('socHead').replaceChildren(
       el('div', { class: 'staff-avatar', style: 'background:#8b5cf633;border:2px solid #8b5cf6', text: '🎧' }),
@@ -1406,7 +1401,6 @@
         kv([['Jadwal', pub.scheduledAt ? `${fmtAt(pub.scheduledAt, d)} (${tzOf(d)})` : ''], ['Tayang', pub.publishedAt ? fmtAt(pub.publishedAt, d) : ''], ['Keputusan', pub.decidedBy ? ({ manual: 'CEO', semi: 'Otomatis (semi)', auto: 'Otomatis' }[pub.decidedBy] || pub.decidedBy) : ''], ['Alasan ditolak', pub.rejectReason || '']]),
         pub.error ? el('div', { class: 'activity', style: 'border-color:rgba(239,68,68,.6);color:#fecaca', text: pub.error }) : null,
         actions,
-        dueNow(j) && heavyJob() ? el('div', { class: 'muted small', text: `Menunggu render Studio “${heavyJob().title || heavyJob().topic || 'video'}” selesai. Upload ke YouTube mulai otomatis setelahnya.` }) : null,
         reschedule,
         video,
         thumbPanel(j),

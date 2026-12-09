@@ -173,6 +173,19 @@ test('jeda darurat (semua & divisi) menghentikan upload baru', async () => {
   assert.equal(calls(), 0, 'jeda divisi juga menahan upload');
 });
 
+test('render Studio yang berjalan tidak menahan upload', async () => {
+  const { pub, mkDiv, mkJob, connect, calls, orch } = setup();
+  const A = mkDiv('Sains');
+  await connect(A);
+  const j = mkJob(A, 'Saat render');
+  pub.onQcReady(j);
+  orch.running.set('render-lain', { heavy: true });
+  pub.publishNow(j.id);
+  pub.tick();
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(calls(), 1);
+});
+
 test('restart saat upload tidak menghasilkan video ganda', async () => {
   const { pub, mkDiv, mkJob, connect, calls, store, orch, secrets } = setup();
   const A = mkDiv('Sains');

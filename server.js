@@ -42,7 +42,7 @@ const secrets = Secrets.fromConfig(cfg);
 // Kredensial aplikasi & alamat kantor bisa diatur dari UI; diisi ke cfg sebelum adaptor dipakai.
 const appSetup = new AppSetup({ cfg, secrets, store, onChange: () => broadcast({ type: 'social', social: socialInfo() }) });
 const adapters = createAdapters(cfg);
-const publisher = new Publisher({ store, cfg, orch, secrets, adapters, notify: createNotifier(cfg) });
+const publisher = new Publisher({ store, cfg, orch, secrets, adapters, runner, notify: createNotifier(cfg) });
 if (!cfg.mockSocial && !secrets.available) console.warn('[peringatan] Kunci enkripsi tidak tersedia: menghubungkan akun sosmed dimatikan.');
 
 // ---------- auth ----------
@@ -497,7 +497,7 @@ async function handle(req, res) {
     }
     const qm = p.match(/^\/api\/jobs\/([a-f0-9]+)\/publish$/);
     if (qm && req.method === 'POST') return send(res, 200, publicJob(publisher.enqueue(qm[1])));
-    const pm = p.match(/^\/api\/jobs\/([a-f0-9]+)\/publish\/(approve|reject|reschedule|now|cancel|retry|meta)$/);
+    const pm = p.match(/^\/api\/jobs\/([a-f0-9]+)\/publish\/(approve|reject|reschedule|now|cancel|retry|meta|thumbnail)$/);
     if (pm) {
       const b = await readJson(req);
       const [, id, act] = pm;
@@ -511,7 +511,10 @@ async function handle(req, res) {
       else if (act === 'reschedule') job = publisher.reschedule(id, b.scheduledAt);
       else if (act === 'now') job = publisher.publishNow(id);
       else if (act === 'cancel') job = publisher.cancel(id);
-      else if (act === 'retry') job = publisher.retry(id, PLATFORM_IDS.includes(b.platform) ? b.platform : undefined);
+      else if (act === 'thumbnail') {
+        publisher.designThumbnail(id).catch((e) => console.error('[thumbnail]', id, e)); // hasil biasa dicatat di log job
+        job = store.job(id);
+      } else if (act === 'retry') job = publisher.retry(id, PLATFORM_IDS.includes(b.platform) ? b.platform : undefined);
       else return send(res, 405, { error: 'Metode tidak didukung' });
       return send(res, 200, publicJob(job));
     }
@@ -579,7 +582,7 @@ async function handle(req, res) {
         if (path.dirname(file) !== path.resolve(job.dir)) return send(res, 400, 'Nama file tidak valid');
         const dl = u.searchParams.get('download') ? { 'Content-Disposition': `attachment; filename="${name.replace(/"/g, '')}"` } : {};
         // Thumbnail dipanggil dengan ?v=<mtime>, jadi aman di-cache browser (galeri tidak berkedip).
-        const cache = name === 'thumbnail.jpg' && u.searchParams.get('v') ? 'private, max-age=86400' : 'no-store';
+        const cache = ['thumbnail.jpg', 'thumbnail-youtube.jpg'].includes(name) && u.searchParams.get('v') ? 'private, max-age=86400' : 'no-store';
         return serveFile(req, res, file, { 'Cache-Control': cache, 'X-Content-Type-Options': 'nosniff', ...dl });
       }
     }

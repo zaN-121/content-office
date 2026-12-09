@@ -62,20 +62,21 @@ test('cadangan dari 04-publikasi.md', () => {
 });
 
 // ---------- integrasi publisher dengan adaptor tiruan ----------
-function setup() {
+function setup({ runner = null } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kd-test-'));
   const store = new Store(dir);
   const orch = new EventEmitter();
   orch.running = new Map();
   orch.log = (job, text) => (job.log = job.log || []).push({ t: Date.now(), text });
   orch.changed = () => {};
+  orch.refreshFiles = () => {};
   const secrets = new Secrets(path.join(dir, 'secrets'), crypto.randomBytes(32));
   const adapter = createMockAdapter({ id: 'youtube' }, { speed: 200, failRate: 0 });
   let publishCalls = 0;
   const realPublish = adapter.publish;
   adapter.publish = (o) => (publishCalls++, realPublish(o));
   const cfg = { mockSocial: true, mockSpeed: 200, maxConcurrentUploads: 1, statsIntervalHours: 6 };
-  const pub = new Publisher({ store, cfg, orch, secrets, adapters: { youtube: adapter }, autoStart: false });
+  const pub = new Publisher({ store, cfg, orch, secrets, adapters: { youtube: adapter }, runner, autoStart: false });
   const mkDiv = (name) => {
     const div = { id: crypto.randomBytes(6).toString('hex'), name, format: '9:16' };
     ensureSocial(div);
@@ -107,7 +108,7 @@ function setup() {
       await new Promise((r) => setTimeout(r, 20));
     }
   };
-  return { dir, store, orch, pub, secrets, mkDiv, mkJob, connect, until, calls: () => publishCalls };
+  return { dir, store, orch, pub, secrets, mkDiv, mkJob, connect, until, adapter, calls: () => publishCalls };
 }
 
 test('video divisi A tidak pernah terunggah ke akun divisi B', async () => {
@@ -334,4 +335,89 @@ test('disconnectAll memutus semua divisi yang terhubung', async () => {
   assert.equal(secrets.load(B.id, 'youtube'), null);
   assert.equal(ja.publish.stats.youtube, undefined);
   assert.equal(B.social.accounts.youtube.connected, false);
+});
+
+// Runner tiruan: menulis thumbnail-youtube.jpg setelah `delay` ms (atau gagal tanpa file).
+function thumbRunner({ delay = 0, ok = true } = {}) {
+  const calls = [];
+  const run = (o) => {
+    calls.push(o);
+    const promise = new Promise((r) => setTimeout(r, delay)).then(() => {
+      if (ok) fs.writeFileSync(path.join(o.cwd, 'thumbnail-youtube.jpg'), Buffer.alloc(64, 1));
+      return { cost: 0.01 };
+    });
+    return { promise };
+  };
+  run.calls = calls;
+  return run;
+}
+
+test('QC siap → Sosmed mendesain thumbnail lalu memasangnya setelah tayang', async () => {
+  const runner = thumbRunner();
+  const { pub, mkDiv, mkJob, connect, until, adapter } = setup({ runner });
+  let thumbCalls = 0;
+  adapter.setThumbnail = async ({ videoId, filePath }) => {
+    thumbCalls++;
+    assert.ok(videoId && fs.existsSync(filePath));
+  };
+  const div = mkDiv('Sains');
+  await connect(div);
+  const j = mkJob(div, 'Video T1');
+  pub.onQcReady(j);
+  assert.equal(runner.calls.length, 1);
+  assert.equal(runner.calls[0].stage, 'thumbnail');
+  assert.match(runner.calls[0].prompt, /thumbnail-youtube\.jpg/);
+  assert.equal(j.publish.status, 'waiting_approval', 'desain tidak memblokir persetujuan');
+  await until(() => j.publish.thumbnail.status === 'ready');
+  pub.publishNow(j.id);
+  await until(() => j.publish.thumbnail.status === 'applied');
+  assert.equal(j.publish.status, 'published');
+  assert.equal(thumbCalls, 1);
+});
+
+test('desain selesai setelah video tayang → tetap dipasang', async () => {
+  const runner = thumbRunner({ delay: 300 });
+  const { pub, mkDiv, mkJob, connect, until, adapter } = setup({ runner });
+  let thumbCalls = 0;
+  adapter.setThumbnail = async () => void thumbCalls++;
+  const div = mkDiv('Sains');
+  await connect(div);
+  const j = mkJob(div, 'Video T2');
+  pub.onQcReady(j);
+  pub.publishNow(j.id);
+  await until(() => j.publish.status === 'published');
+  assert.equal(j.publish.thumbnail.status, 'designing');
+  await until(() => j.publish.thumbnail.status === 'applied');
+  assert.equal(thumbCalls, 1);
+});
+
+test('thumbnail gagal dipasang (403) tidak menggagalkan publikasi atau akun', async () => {
+  const { pub, mkDiv, mkJob, connect, until, adapter } = setup({ runner: thumbRunner() });
+  adapter.setThumbnail = async () => {
+    throw Object.assign(new Error('YouTube thumbnails.set: 403 forbidden'), { status: 403, auth: true });
+  };
+  const div = mkDiv('Sains');
+  await connect(div);
+  const j = mkJob(div, 'Video T3');
+  pub.onQcReady(j);
+  await until(() => j.publish.thumbnail.status === 'ready');
+  pub.publishNow(j.id);
+  await until(() => j.publish.status === 'published' && /403/.test(j.publish.thumbnail.error || ''));
+  assert.equal(j.publish.targets.youtube.status, 'done');
+  assert.equal(j.publish.thumbnail.status, 'ready');
+  assert.ok(div.social.accounts.youtube.connected, 'akun tidak ditandai bermasalah');
+});
+
+test('desain thumbnail gagal → publikasi jalan dengan thumbnail otomatis', async () => {
+  const { pub, mkDiv, mkJob, connect, until, adapter } = setup({ runner: thumbRunner({ ok: false }) });
+  let thumbCalls = 0;
+  adapter.setThumbnail = async () => void thumbCalls++;
+  const div = mkDiv('Sains');
+  await connect(div);
+  const j = mkJob(div, 'Video T4');
+  pub.onQcReady(j);
+  await until(() => j.publish.thumbnail.status === 'failed');
+  pub.publishNow(j.id);
+  await until(() => j.publish.status === 'published');
+  assert.equal(thumbCalls, 0);
 });

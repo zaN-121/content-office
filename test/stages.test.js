@@ -27,3 +27,14 @@ test('aturan CEO tidak bisa menghapus batas konten bawaan', () => {
   const text = prompts.script(div, job, { rules, previousTitles: [] });
   assert.match(text, /BATAS KONTEN \(mutlak\)/);
 });
+
+test('thumbnail Shorts vertikal 1080x1920, video biasa 1280x720', () => {
+  const shorts = prompts.thumbnail(div, job, { rules: [] });
+  assert.match(shorts, /1080x1920/);
+  assert.match(shorts, /area aman tengah/);
+  assert.doesNotMatch(shorts, /1280x720/);
+  const wide = prompts.thumbnail({ ...div, format: '16:9' }, job, { rules: [] });
+  assert.match(wide, /1280x720/);
+  assert.match(wide, /pojok kanan-bawah/);
+  assert.doesNotMatch(wide, /1080x1920/);
+});

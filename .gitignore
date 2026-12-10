@@ -2,3 +2,5 @@ node_modules/
 data/
 .env
 deploy/vps.env
+scripts/pull-prod.sh
+data.lokal-backup*

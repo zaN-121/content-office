@@ -186,6 +186,7 @@ function snapshot() {
     stages: STAGES.map(({ id, name, staff, heavy }) => ({ id, name, staff, heavy })),
     limits: { light: cfg.lightConcurrency, heavy: cfg.heavyConcurrency, total: cfg.maxTotalConcurrency },
     divisions: store.data.divisions,
+    floors: store.data.floors,
     rules: store.data.rules,
     jobs: store.data.jobs.map((j) => publicJob(j)),
     settings: store.data.settings,
@@ -276,6 +277,10 @@ function cleanDivision(b, partial = false) {
   if (req('notes')) out.notes = str(b.notes, 800);
   if (req('channel')) out.channel = str(b.channel, 200);
   if (req('color')) out.color = /^#[0-9a-f]{6}$/i.test(b.color || '') ? b.color : '#6366f1';
+  // Posisi di gedung: opsional. Nilai divalidasi dan dicek bentrok di lib/floors.js (assignSlot).
+  for (const k of ['floor', 'slot']) {
+    if (b[k] !== undefined && b[k] !== null && b[k] !== '') out[k] = Number(b[k]);
+  }
   return out;
 }
 
@@ -398,6 +403,18 @@ async function handle(req, res) {
     if (m && req.method === 'PUT') {
       const div = orch.updateDivision(m[1], cleanDivision(await readJson(req), true));
       return div ? send(res, 200, div) : send(res, 404, { error: 'Divisi tidak ditemukan' });
+    }
+    // nama lantai (opsional); nama kosong menghapusnya
+    const fm = p.match(/^\/api\/floors\/([1-9]\d{0,2})$/);
+    if (fm && req.method === 'PUT') {
+      const name = String((await readJson(req)).name ?? '').trim().slice(0, 30);
+      const floors = { ...store.data.floors };
+      if (name) floors[fm[1]] = { name };
+      else delete floors[fm[1]];
+      store.data.floors = floors;
+      store.save();
+      broadcast({ type: 'floors', floors });
+      return send(res, 200, floors);
     }
     const sm = p.match(/^\/api\/divisions\/([a-f0-9]+)\/staff\/([a-z]+)$/);
     if (sm && req.method === 'PUT') {

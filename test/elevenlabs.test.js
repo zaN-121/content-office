@@ -64,6 +64,12 @@ test('error API diterjemahkan: 401 kunci ditolak, 422 menyebut detail', async ()
   await assert.rejects(el.preview({ voiceId: 'abcDEF12345', text: 'Halo' }), /text too short/);
 });
 
+test('401 karena izin kurang menyebut nama izin di dashboard', async () => {
+  const body = { detail: { status: 'missing_permissions', message: 'The API key you used is missing the permission voice_generation to execute this operation.' } };
+  const el = createElevenLabs({ apiKey: 'k', fetchImpl: fakeFetch(() => ({ status: 401, json: body })).impl });
+  await assert.rejects(el.design({ persona: 'Pria 50-an, suara berat dan hangat' }), /belum punya izin Voice Generation/);
+});
+
 test('contoh suara menolak voice ID aneh sebelum memanggil API', async () => {
   const f = fakeFetch(() => ({}));
   const el = createElevenLabs({ apiKey: 'k', fetchImpl: f.impl });

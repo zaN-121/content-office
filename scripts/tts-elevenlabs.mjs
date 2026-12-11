@@ -66,7 +66,7 @@ function requestBody(L) {
 }
 
 function apiError(status, body) {
-  if (status === 401) return 'kunci ElevenLabs ditolak. Periksa ELEVENLABS_API_KEY di .env dan izin TTS kunci itu.';
+  if (status === 401) return /missing the permission/.test(body) ? `kunci ElevenLabs belum punya izin yang dibutuhkan: ${body.slice(0, 200)}` : 'kunci ElevenLabs ditolak. Periksa ELEVENLABS_API_KEY di .env kantor.';
   if (status === 402 || /quota/i.test(body)) return 'kuota karakter ElevenLabs habis. Tambah kuota atau tunggu reset bulanan.';
   if (status === 404) return `voice ID tidak ditemukan di akun ElevenLabs. ${body.slice(0, 200)}`;
   return `API ElevenLabs gagal (HTTP ${status}): ${body.slice(0, 300)}`;

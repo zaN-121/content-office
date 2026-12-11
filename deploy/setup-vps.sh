@@ -195,7 +195,7 @@ fi
 set_env COOKIE_SECURE 1
 # Alamat publik untuk redirect OAuth YouTube: https://DOMAIN/api/oauth/youtube/callback
 set_env PUBLIC_URL "https://$DOMAIN"
-for k in ACCESS_TOKEN CLAUDE_CODE_OAUTH_TOKEN TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID; do
+for k in ACCESS_TOKEN CLAUDE_CODE_OAUTH_TOKEN TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID ELEVENLABS_API_KEY; do
   v=$(conf $k)
   [[ "$v" =~ ^[A-Za-z0-9_:.-]*$ ]] || die "$k di deploy/vps.env berisi karakter tidak valid"
   [ -n "$v" ] && set_env $k "$v"

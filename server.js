@@ -17,6 +17,7 @@ const { createAdapters, PLATFORMS, PLATFORM_IDS } = require('./lib/social');
 const { Publisher, publicPublish, validTz } = require('./lib/publisher');
 const { createNotifier } = require('./lib/notify');
 const { cleanStyles } = require('./lib/lemo-styles');
+const { validateCast } = require('./lib/cast');
 
 // ---------- persiapan ----------
 if (!cfg.accessToken && !cfg.allowNoAuth) {
@@ -275,6 +276,7 @@ function cleanDivision(b, partial = false) {
   if (req('style')) out.style = str(b.style, 200);
   if (b.styles !== undefined || !partial) Object.assign(out, cleanStyles(b.styles, b.styleMode));
   if (req('notes')) out.notes = str(b.notes, 800);
+  if (b.cast !== undefined) out.cast = validateCast(b.cast);
   if (req('channel')) out.channel = str(b.channel, 200);
   if (req('color')) out.color = /^#[0-9a-f]{6}$/i.test(b.color || '') ? b.color : '#6366f1';
   // Posisi di gedung: opsional. Nilai divalidasi dan dicek bentrok di lib/floors.js (assignSlot).

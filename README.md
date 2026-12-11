@@ -370,6 +370,7 @@ Semua pengaturan ada di `.env.example` beserta penjelasannya. Yang paling sering
 | `PORT` / `HOST` | `8787` / `127.0.0.1` | Biarkan `127.0.0.1` jika memakai nginx |
 | `COOKIE_SECURE` | `0` | Isi `1` setelah HTTPS aktif |
 | `DATA_DIR` | `./data` | Folder state dan semua hasil video |
+| `ELEVENLABS_API_KEY` | — | Opsional. Suara pemeran tetap per divisi (field `cast` divisi). Tanpa kunci, narasi memakai TTS bawaan Lemo-Opuscar |
 | `CLAUDE_MODEL` | (default Claude Code) | Misal `claude-opus-5-5` atau `claude-sonnet-5-5`. Bisa juga diganti dari tab CEO → Model Claude (tanpa restart) |
 | `CLAUDE_CODE_OAUTH_TOKEN` | — | Token login jangka panjang dari `claude setup-token` |
 | `LIGHT_CONCURRENCY` | `1` | Tahap ringan (Brainstorm, Script, QC) yang boleh jalan bersamaan |
@@ -428,6 +429,7 @@ Pekerjaan yang belum kebagian giliran ditandai ⏳. Pantau tab **Server**: kalau
 | Semua tahap gagal cepat, log menyebut login/auth | Claude Code belum login untuk user yang menjalankan server. Jalankan `claude` sebagai user itu (`sudo -iu kantor claude` di VPS), atau isi `CLAUDE_CODE_OAUTH_TOKEN` |
 | Tahap gagal karena batas pemakaian | Kuota langganan Claude habis. Tunggu kuota pulih, lalu klik **Ulangi** |
 | `final.mp4` berukuran 0 byte atau tidak bisa diputar | ffmpeg belum terpasang atau versinya di bawah 7. Pasang ffmpeg 7+, lalu ulangi dari tahap Studio |
+| Studio gagal, ERROR.md menyebut `tts-elevenlabs` | Pesan menjelaskan sebabnya: kunci ditolak, kuota karakter habis, atau voice ID tidak ada di akun. Perbaiki di `.env` atau pengaturan pemeran divisi, lalu **Ulangi**. Baris yang sudah jadi diambil dari cache, tidak ditagih ulang |
 | Video tanpa suara narasi | Tier `voice` Lemo-Opuscar belum terpasang. Jalankan `sh "$S" deps voice` (langkah 4.3) |
 | Tahap Studio timeout | Render panjang. Naikkan `TIMEOUT_PRODUCTION_MIN` (misal 240), lalu **Ulangi**. Sutradara melanjutkan dari hasil yang sudah ada di folder |
 | Mesin terasa berat atau service lain melambat | Lihat tab **Server**. Turunkan `HEAVY_CONCURRENCY`/`MAX_TOTAL_CONCURRENCY`, atau tambah swap |

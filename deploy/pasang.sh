@@ -75,7 +75,7 @@ SUDO="sudo"; [ "$U" = root ] && SUDO=""
 ok "Terhubung"
 
 # Kirim pengaturan (root-only di server) + skrip pemasangan + pembantu jalan-di-latar.
-{ for k in DOMAIN EMAIL ACCESS_TOKEN CLAUDE_CODE_OAUTH_TOKEN TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID; do printf '%s=%s\n' "$k" "$(get $k)"; done
+{ for k in DOMAIN EMAIL ACCESS_TOKEN CLAUDE_CODE_OAUTH_TOKEN TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID ELEVENLABS_API_KEY; do printf '%s=%s\n' "$k" "$(get $k)"; done
   echo "ROTATE_CI=$ROTATE_CI"; } | r "$SUDO sh -c 'umask 077; mkdir -p /etc/kantor; cat > /etc/kantor/deploy.env'"
 r "$SUDO sh -c 'umask 077; cat > /root/setup-vps.sh'" < "$HERE/setup-vps.sh"
 r "$SUDO sh -c 'umask 077; cat > /root/kantor-run.sh'" <<'EOF'

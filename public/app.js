@@ -258,6 +258,7 @@
         S.monitor = st.monitor;
         S.assistant = st.assistant || S.assistant;
         S.social = st.social || null;
+        castEditor.setInfo(st.voice);
         office.setSettings(S.settings);
         office.setSocial(S.social);
         office.setUsage(S.usage);
@@ -787,6 +788,7 @@
     .then(() => (renderStylePicker(), renderDivisionList(), renderJobList()))
     .catch((err) => $('divStyleGrid').replaceChildren(el('div', { class: 'error', text: `Katalog gaya gagal dimuat: ${err.message}` })));
 
+  const castEditor = window.CastEditor({ root: $('divCast'), el, api });
   const PALETTE = ['#6366f1', '#ec4899', '#14b8a6', '#f59e0b', '#8b5cf6', '#06b6d4', '#84cc16', '#f43f5e'];
   // slot = {floor, slot}: formulir dibuka dari grid kosong di kanvas, jadi ruang baru menempati grid itu.
   function openDivisionForm(d, slot) {
@@ -815,6 +817,7 @@
     $('divStylePicker').open = false;
     renderStylePicker();
     $('divChannel').value = d?.channel || '';
+    castEditor.open(d);
     $('divMsg').textContent = '';
     $('divisionForm').classList.remove('hidden');
     $('newDivisionBtn').classList.add('hidden');
@@ -848,6 +851,7 @@
       styleMode: styleMode(),
       notes: $('divNotes').value,
       channel: $('divChannel').value,
+      cast: castEditor.value(),
     };
     if (!S.editingDivision && S.slotTarget) {
       body.floor = S.slotTarget.floor;

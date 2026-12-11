@@ -17,7 +17,8 @@ const { createAdapters, PLATFORMS, PLATFORM_IDS } = require('./lib/social');
 const { Publisher, publicPublish, validTz } = require('./lib/publisher');
 const { createNotifier } = require('./lib/notify');
 const { cleanStyles } = require('./lib/lemo-styles');
-const { validateCast } = require('./lib/cast');
+const { validateCast, GENRE_PRESETS, MODELS: VOICE_MODELS } = require('./lib/cast');
+const { createElevenLabs } = require('./lib/elevenlabs');
 
 // ---------- persiapan ----------
 if (!cfg.accessToken && !cfg.allowNoAuth) {
@@ -180,6 +181,8 @@ function socialInfo() {
     uploading: [...publisher.active],
   };
 }
+const voices = createElevenLabs({ apiKey: cfg.elevenLabsKey, mock: cfg.mockMode && !cfg.elevenLabsKey });
+
 function snapshot() {
   return {
     mode,
@@ -199,6 +202,7 @@ function snapshot() {
     monitor: monitor.latest,
     assistant: assistant.publicState(),
     social: socialInfo(),
+    voice: { enabled: voices.enabled, mock: voices.mock, models: VOICE_MODELS, presets: GENRE_PRESETS },
   };
 }
 // Rekap pemakaian Claude: total, hari ini, dan 14 hari terakhir.
@@ -406,6 +410,11 @@ async function handle(req, res) {
       const div = orch.updateDivision(m[1], cleanDivision(await readJson(req), true));
       return div ? send(res, 200, div) : send(res, 404, { error: 'Divisi tidak ditemukan' });
     }
+    // suara pemeran (ElevenLabs); kunci tetap di server
+    if (p === '/api/voices' && req.method === 'GET') return send(res, 200, { voices: await voices.listVoices(u.searchParams.get('q') || '') });
+    if (p === '/api/voices/preview' && req.method === 'POST') return send(res, 200, await voices.preview(await readJson(req)));
+    if (p === '/api/voices/design' && req.method === 'POST') return send(res, 200, await voices.design(await readJson(req)));
+    if (p === '/api/voices/create' && req.method === 'POST') return send(res, 201, await voices.create(await readJson(req)));
     // nama lantai (opsional); nama kosong menghapusnya
     const fm = p.match(/^\/api\/floors\/([1-9]\d{0,2})$/);
     if (fm && req.method === 'PUT') {

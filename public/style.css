@@ -454,3 +454,19 @@ h4 { text-transform: none; }
 #tab-ceo.slot-mode > .ceo-section:not(#divisionSection) { display: none; }
 #tab-ceo.slot-mode #divisionSection > h3:first-child, #tab-ceo.slot-mode #divisionList { display: none; }
 #tab-ceo.slot-mode #divisionFormTitle { display: none; }
+
+/* ---------- pemeran suara ---------- */
+.cast-list { display: flex; flex-direction: column; gap: 10px; }
+.cast-actor { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px 10px; margin: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.cast-actor > legend { padding: 0 6px; font-size: 13px; font-weight: 600; }
+.cast-preset > select { flex: 1 1 160px; }
+.cast-preset > .btn { flex: 0 0 auto; }
+.cast-slider { display: flex; flex-direction: column; gap: 2px; }
+.cast-slider output { color: var(--muted); font-variant-numeric: tabular-nums; }
+.cast-result { display: flex; flex-direction: column; gap: 6px; }
+.cast-result:empty { display: none; }
+.cast-result audio { width: 100%; height: 36px; }
+.cast-take { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; align-items: center; gap: 8px; }
+@media (max-width: 480px) { .cast-take { grid-template-columns: 1fr; } }
+.cast-actor .row.wrap > .btn, #divCast .row.wrap > .btn { flex: 0 0 auto; }
+.cast-slider input[type="range"]:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 2px; }

@@ -305,6 +305,17 @@ claude plugin marketplace update lemolab && claude plugin update lemo-opuscar@le
 
 Semua hasil tersimpan di `data/jobs/<divisi>/<tanggal-id>/`.
 
+### Pemeran suara (ElevenLabs)
+
+Setiap divisi bisa punya pemeran tetap: satu narator, dan bila perlu sampai 4 tokoh yang berdialog. Suaranya sama di semua video divisi itu.
+
+1. Isi `ELEVENLABS_API_KEY` di `.env`, lalu mulai ulang kantor.
+2. **CEO → Edit divisi → Pemeran suara**. Pilih template genre (dokumenter, drama, horor, anak, berita) atau tambah pemeran sendiri. Tulis persona tiap pemeran: Penulis menulis naskah sesuai persona itu.
+3. Beri suara dengan salah satu cara: tempel **Voice ID** dari situs ElevenLabs (atau pilih dari daftar suara akun), atau tekan **Casting suara** untuk membuat 3 contoh dari persona lalu pilih satu. **Dengar contoh** memutar suara dengan pengaturan yang sedang dipilih.
+4. Simpan. Video berikutnya memakai suara ini. Pemeran tanpa Voice ID diabaikan, dan divisi tanpa pemeran tetap memakai suara bawaan Lemo-Opuscar.
+
+Model **v3** lebih ekspresif dan mengizinkan Penulis menyisipkan tag seperti `[berbisik]`. Tiap video mencatat karakter yang ditagih di `out/voice/tts-usage.json` di folder kerjanya.
+
 ### Agen Sosmed: upload otomatis ke YouTube
 
 Setiap video berstatus **SIAP UPLOAD** dari QC masuk ke meja **Manajer Sosmed** (staf berheadset di tiap ruangan). Video berstatus **PERLU PERBAIKAN** tidak pernah diunggah.

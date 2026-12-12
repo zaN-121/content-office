@@ -526,7 +526,7 @@ async function handle(req, res) {
       return send(res, 200, store.data.settings);
     }
     const qm = p.match(/^\/api\/jobs\/([a-f0-9]+)\/publish$/);
-    if (qm && req.method === 'POST') return send(res, 200, publicJob(publisher.enqueue(qm[1])));
+    if (qm && req.method === 'POST') return send(res, 200, publicJob(publisher.enqueue(qm[1], { force: !!(await readJson(req)).force })));
     const pm = p.match(/^\/api\/jobs\/([a-f0-9]+)\/publish\/(approve|reject|reschedule|now|cancel|retry|meta|thumbnail)$/);
     if (pm) {
       const b = await readJson(req);

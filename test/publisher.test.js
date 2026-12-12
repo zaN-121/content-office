@@ -273,6 +273,8 @@ test('video yang sudah selesai bisa dikirim ke meja Sosmed sekali saja', () => {
   const k = mkJob(A, 'Belum siap');
   k.qc = 'perbaikan';
   assert.throws(() => pub.enqueue(k.id), /QC/);
+  pub.enqueue(k.id, { force: true });
+  assert.equal(k.publish.status, 'waiting_approval', 'CEO boleh tetap mengirim video QC perbaikan');
 });
 
 // ---------- kebijakan data YouTube API ----------

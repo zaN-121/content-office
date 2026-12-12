@@ -1019,15 +1019,17 @@
     const timeline = buildTimeline(job);
 
     const running = ['queued', 'running'].includes(job.status);
-    const canPublish = !job.publish && job.status === 'done' && job.qc === 'siap';
+    const canPublish = !job.publish && job.status === 'done' && ['siap', 'perbaikan'].includes(job.qc);
+    const forcePublish = job.qc === 'perbaikan';
     const actions = el('div', { class: 'actionbar' }, [
       running ? el('button', { class: 'btn small danger', text: 'Batalkan', onclick: () => api(`/api/jobs/${job.id}/cancel`, { method: 'POST', body: {} }).catch((e) => alert(e.message)) }) : null,
       ['error', 'cancelled'].includes(job.status) ? el('button', { class: 'btn small primary', text: 'Ulangi', onclick: () => api(`/api/jobs/${job.id}/retry`, { method: 'POST', body: {} }).catch((e) => alert(e.message)) }) : null,
       canPublish
-        ? el('button', { class: 'btn small primary', text: 'Kirim ke meja Sosmed', onclick: async (e) => {
+        ? el('button', { class: forcePublish ? 'btn small' : 'btn small primary', text: forcePublish ? 'Tetap kirim ke meja Sosmed' : 'Kirim ke meja Sosmed', onclick: async (e) => {
+            if (forcePublish && !confirm(FORCE_PUBLISH_ASK)) return;
             e.target.disabled = true;
             try {
-              await api(`/api/jobs/${job.id}/publish`, { method: 'POST', body: {} });
+              await api(`/api/jobs/${job.id}/publish`, { method: 'POST', body: forcePublish ? { force: true } : {} });
             } catch (err) {
               alert(err.message);
               e.target.disabled = false;
@@ -1134,6 +1136,7 @@
   }, 1000);
 
   // ---------- Manajer Sosmed ----------
+  const FORCE_PUBLISH_ASK = 'QC meminta perbaikan untuk video ini. Tetap kirim ke meja Sosmed?';
   const PUB_LABEL = { waiting_approval: 'Menunggu persetujuan', scheduled: 'Terjadwal', uploading: 'Mengunggah', published: 'Tayang', partial: 'Tayang sebagian', failed: 'Gagal', rejected: 'Ditolak', cancelled: 'Dibatalkan' };
   const PUB_PILL = { waiting_approval: 'queued', scheduled: 'queued', uploading: 'running', published: 'done', partial: 'error', failed: 'error', rejected: 'cancelled', cancelled: 'cancelled' };
   const TARGET_LABEL = { pending: 'menunggu giliran', uploading: 'mengunggah', done: 'tayang', error: 'gagal, akan dicoba lagi', failed: 'gagal', waiting_account: 'menunggu akun dihubungkan' };
@@ -2235,11 +2238,13 @@
     const st = pub && pub.status;
     const pubMsg = 'shelfMsg';
     const pubBtns = [];
-    if (!pub && j.status === 'done' && j.qc === 'siap') {
-      pubBtns.push(el('button', { class: 'btn small primary', text: 'Kirim ke meja Sosmed', onclick: async (e) => {
+    if (!pub && j.status === 'done' && ['siap', 'perbaikan'].includes(j.qc)) {
+      const force = j.qc === 'perbaikan';
+      pubBtns.push(el('button', { class: force ? 'btn small' : 'btn small primary', text: force ? 'Tetap kirim ke meja Sosmed' : 'Kirim ke meja Sosmed', onclick: async (e) => {
+        if (force && !confirm(FORCE_PUBLISH_ASK)) return;
         e.currentTarget.disabled = true;
         try {
-          const nj = await api(`/api/jobs/${j.id}/publish`, { method: 'POST', body: {} });
+          const nj = await api(`/api/jobs/${j.id}/publish`, { method: 'POST', body: force ? { force: true } : {} });
           S.jobs.set(nj.id, nj);
           $('shelfMsg').textContent = 'Dikirim ke meja Sosmed.';
           renderSocial();
@@ -2267,7 +2272,7 @@
       ]),
       ...pending.map(([p, t]) => el('div', { class: 'small' }, [el('b', { text: `${pInfo(p).name}: ` }), el('span', { class: ['failed', 'error', 'waiting_account'].includes(t.status) ? 'error' : 'muted', text: `${TARGET_LABEL[t.status] || t.status}${t.error ? ` — ${t.error}` : ''}` })])),
       pub && pub.error ? el('div', { class: 'small error', text: pub.error }) : null,
-      j.qc === 'perbaikan' && !pub ? el('div', { class: 'muted small', text: 'Video dengan QC "perlu perbaikan" tidak bisa diunggah. Kirim revisi di bawah, lalu QC akan memeriksa ulang.' }) : null,
+      j.qc === 'perbaikan' && !pub ? el('div', { class: 'muted small', text: 'QC meminta perbaikan. Kirim revisi di bawah agar QC memeriksa ulang, atau tetap kirim ke meja Sosmed bila kamu sudah memutuskan.' }) : null,
       connectionWarning(d, true),
       pubBtns.length ? el('div', { class: 'actionbar' }, pubBtns) : null,
     ];

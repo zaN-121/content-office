@@ -47,9 +47,23 @@ function tempC() {
 }
 const sha256 = (f) => new Promise((res, rej) => { const h = crypto.createHash('sha256'); fs.createReadStream(f).on('data', (d) => h.update(d)).on('end', () => res(h.digest('hex'))).on('error', rej); });
 
+// Pemakaian GPU (%) dari driver yang menyediakannya (amdgpu, sebagian Intel Xe); null bila tidak ada.
+function gpuPct() {
+  for (const c of fs.existsSync('/sys/class/drm') ? fs.readdirSync('/sys/class/drm') : []) {
+    const f = `/sys/class/drm/${c}/device/gpu_busy_percent`;
+    if (/^card\d+$/.test(c) && fs.existsSync(f)) return Number(fs.readFileSync(f, 'utf8'));
+  }
+  return null;
+}
+
 let busy = null;
+let progress = null;   // { frame, total, startedAt } untuk render yang sedang jalan
+let lastBeat = 0;
 function heartbeat() {
-  try { put(`workers/${NAME}.json`, { at: new Date().toISOString(), lib: libVersion(), tempC: tempC(), busy }); } catch (e) { log(`detak gagal: ${e.message}`); }
+  lastBeat = Date.now();
+  const mem = { used: os.totalmem() - os.freemem(), total: os.totalmem() };
+  const load = os.loadavg().map((v) => Math.round(v * 100) / 100);
+  try { put(`workers/${NAME}.json`, { at: new Date().toISOString(), lib: libVersion(), tempC: tempC(), busy, cores: os.cpus().length, load, mem, gpu: gpuPct(), progress }); } catch (e) { log(`detak gagal: ${e.message}`); }
 }
 
 function render(job, dir) {
@@ -59,7 +73,17 @@ function render(job, dir) {
     const p = spawn(process.execPath, args, { cwd: LIB, env: { ...E, LEMO_ANGLE: E.LEMO_ANGLE || 'vulkan' }, stdio: ['ignore', 'pipe', 'pipe'] });
     let tail = '';
     const keep = (d) => { tail = (tail + d).slice(-2000); };
-    p.stdout.on('data', (d) => { keep(d); process.stdout.write(d); });
+    // video.mjs mencetak "w<n> <selesai>/<jatah>  <dtk>s" tiap 60 frame per worker render.
+    const per = {};
+    progress = { frame: 0, total: null, startedAt: new Date().toISOString() };
+    const track = (d) => {
+      for (const m of String(d).matchAll(/^w(\d+) (\d+)\/(\d+)/gm)) per[m[1]] = [Number(m[2]), Number(m[3])];
+      const v = Object.values(per);
+      if (!v.length) return;
+      progress = { ...progress, frame: v.reduce((a, x) => a + x[0], 0), total: v.reduce((a, x) => a + x[1], 0) };
+      if (Date.now() - lastBeat > 10e3) heartbeat();
+    };
+    p.stdout.on('data', (d) => { keep(d); track(d); process.stdout.write(d); });
     p.stderr.on('data', (d) => { keep(d); process.stderr.write(d); });
     p.on('close', (code) => {
       if (/software rendering/i.test(tail)) return reject(new Error('GPU tidak terpakai (render jatuh ke CPU): periksa grup render dan LEMO_ANGLE=vulkan'));
@@ -94,7 +118,7 @@ async function take(id) {
     log(`gagal ${id}: ${e.message}`);
     try { put(`${remote}/error.json`, { message: e.message.slice(0, 500), worker: NAME }); } catch (e2) { log(`lapor gagal juga gagal: ${e2.message}`); }
   } finally {
-    busy = null;
+    busy = null; progress = null;
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }

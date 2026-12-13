@@ -105,3 +105,28 @@ test('diambil tapi terlalu lama: dibatalkan, render di server', async () => {
   const r = await Q.renderRemote({ film, out, opts: { ...FAST, spool } });
   assert.equal(r.remote, false); assert.match(r.reason, /melewati batas/);
 });
+
+test('overview: detak segar/basi dan status antrean untuk tab Server', () => {
+  const { spool, film } = setup();
+  const now = Date.now();
+  const hb = (name, ageMs, extra = {}) => fs.writeFileSync(path.join(spool, 'workers', `${name}.json`), JSON.stringify({ at: new Date(now - ageMs).toISOString(), ...extra }));
+  hb('dell', 1000, { tempC: 70, busy: 'x', progress: { frame: 120, total: 480 }, load: [1.5, 1, 1], gpu: 64 });
+  hb('lama', 10 * 60e3);
+  const a = Q.enqueue(spool, { film, out: 'v.mp4' });
+  const b = Q.enqueue(spool, { film, out: 'v.mp4' });
+  fs.writeFileSync(path.join(spool, 'queue', b, 'claimed.json'), JSON.stringify({ worker: 'dell', at: new Date().toISOString() }));
+
+  const o = Q.overview(spool, 90e3, now);
+  const byName = Object.fromEntries(o.workers.map((w) => [w.name, w]));
+  assert.strictEqual(byName.dell.alive, true);
+  assert.strictEqual(byName.dell.ageSec, 1);
+  assert.deepStrictEqual(byName.dell.progress, { frame: 120, total: 480 });
+  assert.strictEqual(byName.dell.gpu, 64);
+  assert.strictEqual(byName.lama.alive, false);
+  assert.strictEqual(byName.lama.gpu, null);
+  const st = Object.fromEntries(o.queue.map((q) => [q.id, q]));
+  assert.strictEqual(st[a].state, 'queued');
+  assert.strictEqual(st[b].state, 'claimed');
+  assert.strictEqual(st[b].worker, 'dell');
+  assert.strictEqual(Q.overview(path.join(spool, 'tidak-ada')), null);
+});

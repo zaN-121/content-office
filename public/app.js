@@ -2651,6 +2651,60 @@
     return s ? `${s.staff} (${s.name})` : id || '';
   }
 
+  // Bagian "Laptop render": detak laptop (beban, RAM, GPU, suhu, progres) dan isi antrean render, dari monitor.render.
+  const QUEUE_PILL = { queued: ['queued', 'menunggu'], claimed: ['running', 'dirender'], done: ['done', 'selesai'], error: ['error', 'gagal'], cancelled: ['cancelled', 'dibatalkan'] };
+  function remoteWorker(w) {
+    const p = w.progress;
+    const pct = p && p.total ? Math.min(100, Math.round((p.frame / p.total) * 100)) : null;
+    let eta = '';
+    if (p && p.frame > 0 && p.total) {
+      const elapsed = Date.now() - Date.parse(p.startedAt);
+      if (elapsed > 0) eta = ` · sisa sekitar ${fmtDur(Math.max(0, (elapsed / p.frame) * (p.total - p.frame)))}`;
+    }
+    const state = !w.alive ? ['error', 'tidak aktif'] : w.busy ? ['running', 'merender'] : ['done', 'menganggur'];
+    const gauges = [];
+    if (w.alive && w.load && w.cores) gauges.push(gauge('CPU', (w.load[0] / w.cores) * 100, `load ${w.load.join(' / ')} · ${w.cores} core${w.tempC ? ` · ${w.tempC} °C` : ''}`));
+    if (w.alive && w.mem) gauges.push(gauge('RAM', (w.mem.used / w.mem.total) * 100, `${fmtGB(w.mem.used)} dari ${fmtGB(w.mem.total)}`));
+    if (w.alive && w.gpu !== null) gauges.push(gauge('GPU', w.gpu, 'pemakaian GPU'));
+    return el('div', { class: 'item' }, [
+      el('div', { class: 'item-head' }, [
+        el('span', { class: 'item-title', text: w.name }),
+        el('span', { class: `pill ${state[0]}`, text: state[1] }),
+      ]),
+      el('div', { class: 'item-sub', text: `${w.ageSec === null ? 'belum pernah mengirim detak' : `detak terakhir ${w.ageSec} dtk lalu`}${w.lib ? ` · library ${w.lib}` : ''}` }),
+      gauges.length ? el('div', { class: 'gauges' }, gauges) : null,
+      pct !== null ? el('div', {}, [
+        el('div', { class: 'gauge-head' }, [el('span', { text: 'Progres render' }), el('b', { text: `${pct}%` })]),
+        el('div', { class: 'bar' }, [el('div', { style: `width:${pct}%` })]),
+        el('div', { class: 'muted small', text: `frame ${p.frame} dari ${p.total}${eta}` }),
+      ]) : null,
+    ]);
+  }
+  function remoteSection(m) {
+    const r = m.render;
+    const body = [el('h3', { text: 'Laptop render' })];
+    if (m.remoteOff) body.push(el('div', { class: 'alert warn', text: 'REMOTE_RENDER=0: semua render berjalan di server, laptop render tidak dipakai.' }));
+    if (!r) {
+      body.push(el('p', { class: 'muted small', text: 'Antrean render belum disiapkan di server ini, jadi semua render berjalan di server. Siapkan dengan deploy/render-vps.sh, lalu pasang worker di laptop dengan deploy/render-worker/pasang-dell.sh.' }));
+      return el('section', { class: 'ceo-section' }, body);
+    }
+    body.push(el('p', { class: 'muted small', text: 'Semua render film dititipkan ke laptop ini. Bila tidak aktif atau gagal, server merender sendiri (lebih lambat).' }));
+    body.push(r.workers.length
+      ? el('div', { class: 'list' }, r.workers.map(remoteWorker))
+      : el('div', { class: 'muted small', text: 'Belum ada laptop render yang mengirim detak. Jalankan worker di laptop (deploy/render-worker/pasang-dell.sh).' }));
+    body.push(el('h4', { text: `Antrean render (${r.queue.length})` }));
+    body.push(r.queue.length
+      ? el('div', { class: 'list' }, r.queue.map((q) => {
+          const [cls, label] = QUEUE_PILL[q.state] || ['', q.state];
+          return el('div', { class: 'item' }, [
+            el('div', { class: 'item-head' }, [el('span', { class: 'item-title', text: q.id }), el('span', { class: `pill ${cls}`, text: label })]),
+            el('div', { class: 'item-sub', text: [q.size, q.worker ? `di ${q.worker}` : '', q.created ? fmtTime(q.created) : ''].filter(Boolean).join(' · ') }),
+          ]);
+        }))
+      : el('div', { class: 'muted small', text: 'Antrean kosong. Render film berikutnya akan muncul di sini.' }));
+    return el('section', { class: 'ceo-section' }, body);
+  }
+
   function renderServer() {
     const box = $('serverView');
     if (!box || S.tab !== 'server') return;
@@ -2684,6 +2738,8 @@
           el('div', { class: 'muted small', text: `Server menyala ${fmtUp(m.uptimeSec)} · Kantor Digital berjalan ${fmtUp(m.serverUptimeSec)} · diperbarui tiap ${m.intervalSec} dtk` }),
         ]),
       );
+
+      parts.push(remoteSection(m));
 
       // --- kantor vs service lain ---
       const procRow = (p, mine) =>

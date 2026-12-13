@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Pengganti core/render/video.mjs untuk gaya yang butuh GPU (Orbit CG, Orbit Mix). Argumen sama persis:
+// Pengganti core/render/video.mjs untuk semua render film. Argumen sama persis:
 //   node scripts/render-jarak-jauh.mjs <folder-film> [--fps 24] [--size 1080x1920] [--out <file.mp4>] [opsi video.mjs lain]
 // Menitipkan render ke laptop render kantor (kualitas penuh, GPU) lewat antrean di server. Bila laptop tidak aktif, tidak
 // mengambil, gagal, atau terlalu lama, render dijalankan di server dengan video.mjs (mode ringan otomatis tanpa GPU).

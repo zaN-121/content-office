@@ -11,6 +11,6 @@
   "scripts": {
     "start": "node server.js",
     "demo": "MOCK_MODE=1 ALLOW_NO_AUTH=1 node server.js",
-    "test": "node --test test/ lib/"
+    "test": "node --test test/*.test.js lib/*.test.js"
   }
 }

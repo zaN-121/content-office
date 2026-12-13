@@ -25,6 +25,8 @@ NODE="$HOME/.local/node/bin/node"; [ -x "$NODE" ] || NODE="$(command -v node || 
 FF="$HOME/.local/bin/ffmpeg"; [ -x "$FF" ] || FF="$(command -v ffmpeg || true)"; [ -n "$FF" ] || die "ffmpeg belum ada"
 [ -f "$HOME/lemo-opuscar/core/render/video.mjs" ] || die "~/lemo-opuscar belum ada"
 [ -d "$HOME/lemo-opuscar/node_modules/playwright-core" ] || die "~/lemo-opuscar belum dipasang (npm ci)"
+FFV="$("$FF" -version | sed -n '1s/^ffmpeg version n\{0,1\}\([0-9][0-9]*\)\..*/\1/p')"
+[ -z "$FFV" ] || [ "$FFV" -ge 7 ] || echo "  PERINGATAN: ffmpeg $FFV < 7; tugas mux (loudnorm) butuh ffmpeg 7 atau lebih baru, kalau tidak ia gagal dan jatuh ke server"
 ok "node $("$NODE" -v), $("$FF" -version | head -1 | cut -d' ' -f1-3), library $(git -C "$HOME/lemo-opuscar" rev-parse --short HEAD)"
 
 say "Akses GPU tanpa login desktop"
@@ -55,6 +57,9 @@ ok "alias kantor-render → kantorrender@$IP"
 say "Worker"
 install -d "$HOME/kantor-render-worker" "$HOME/.config/kantor-render"
 install -m 644 "$HERE/worker.mjs" "$HOME/kantor-render-worker/worker.mjs"
+TASKS_JS="$HERE/../../lib/remote-tasks.js"; [ -f "$TASKS_JS" ] || TASKS_JS="$HERE/remote-tasks.js"
+[ -f "$TASKS_JS" ] || die "lib/remote-tasks.js tidak ditemukan: jalankan skrip ini dari salinan repo (deploy/render-worker/) atau taruh remote-tasks.js di sebelah skrip"
+install -m 644 "$TASKS_JS" "$HOME/kantor-render-worker/remote-tasks.cjs"   # daftar tugas yang boleh dijalankan worker
 ENVF="$HOME/.config/kantor-render/worker.env"
 [ -f "$ENVF" ] || cat > "$ENVF" <<EOF
 # Pengaturan worker laptop render. Ubah lalu: sudo systemctl restart kantor-render-worker

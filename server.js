@@ -18,6 +18,7 @@ const { Publisher, publicPublish, validTz } = require('./lib/publisher');
 const { createNotifier } = require('./lib/notify');
 const { cleanStyles } = require('./lib/lemo-styles');
 const { syncMyStyles } = require('./lib/my-styles');
+const { report: tokenReport } = require('./lib/token-profile');
 const { validateCast, GENRE_PRESETS, MODELS: VOICE_MODELS } = require('./lib/cast');
 const { createElevenLabs } = require('./lib/elevenlabs');
 
@@ -211,7 +212,13 @@ function usageSummary() {
   const u = store.data.usage;
   const days = Object.keys(u.days).sort().slice(-14).map((day) => ({ day, ...u.days[day] }));
   const last = [...store.data.sessions].reverse().find((s) => s.credentialExpiresAt);
-  return { total: u.total, today: u.days[Store.localDay()] || null, days, credentialExpiresAt: last ? last.credentialExpiresAt : null };
+  // Analisis token Studio per divisi (hanya divisi yang sudah punya sesi berprofil).
+  const studio = {};
+  for (const d of store.data.divisions) {
+    const r = tokenReport(store.data.sessions, d.id);
+    if (r) studio[d.id] = r;
+  }
+  return { total: u.total, today: u.days[Store.localDay()] || null, days, studio, credentialExpiresAt: last ? last.credentialExpiresAt : null };
 }
 function cleanSettings(b) {
   const c = b && typeof b.company === 'object' ? b.company : {};

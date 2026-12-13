@@ -1,0 +1,71 @@
+#!/usr/bin/env node
+// Pengganti skrip core/render Lemo-Opuscar yang berat (GPU/browser/ffmpeg). Argumen setelah nama tugas SAMA PERSIS dengan skrip aslinya:
+//   node scripts/jarak-jauh.mjs video     <folder-film> [--fps 24] [--size 1080x1920] [--out file.mp4] [--q k=v]
+//   node scripts/jarak-jauh.mjs still     <folder-film> <t> [<t>...] [--range a:b:step] [--prefix t_] [--out folder] [--size WxH] [--q k=v]
+//   node scripts/jarak-jauh.mjs events    <folder-film> [--out file.json] [--size WxH] [--q k=v]
+//   node scripts/jarak-jauh.mjs readcheck <folder-film> [--size WxH] [--q k=v] [--step s] [--latin-cps n] [--cjk-cps n] [--pad s] [--min s]
+//   node scripts/jarak-jauh.mjs mux       <video.mp4> <mix.wav> <keluaran.mp4> [fps] [grain]
+// Menitipkan tugas ke laptop render kantor (GPU, kualitas penuh) lewat antrean di server, lalu mencetak lognya dan keluar dengan kode
+// yang sama seperti skrip aslinya (readcheck: 0/1/2). Bila laptop tidak aktif, tidak mengambil, gagal, atau terlalu lama, atau argumen
+// tidak bisa dikirim, skrip asli dijalankan di server. Lingkungan: RENDER_SPOOL (bawaan /var/lib/kantor-render), LIB (bawaan
+// ~/lemo-opuscar), RENDER_REMOTE_MINUTES (batas satu tugas, bawaan sesuai tugas: video 40).
+import { createRequire } from 'node:module';
+import { spawnSync } from 'node:child_process';
+import os from 'node:os';
+import path from 'node:path';
+import fs from 'node:fs';
+
+const require = createRequire(import.meta.url);
+const { runRemote } = require('../lib/render-queue.js');
+const { TASKS, known, parseArgv, REL_PATH } = require('../lib/remote-tasks.js');
+
+const [name, ...args] = process.argv.slice(2);
+const t = known(name) ? TASKS[name] : null;
+if (!t) {
+  console.error('pemakaian: node jarak-jauh.mjs <video|still|events|readcheck|mux> <argumen skrip core/render asli>');
+  process.exit(2);
+}
+const LIB = process.env.LIB || path.join(os.homedir(), 'lemo-opuscar');
+const script = path.join(LIB, 'core', 'render', t.script);
+
+function local(reason) {
+  console.log(`[render] ${name} di server (mode ringan otomatis): ${reason}`);
+  const r = spawnSync(name === 'mux' ? 'sh' : process.execPath, [script, ...args], { stdio: 'inherit' });   // cwd sama: path relatif tetap bekerja
+  process.exit(r.status ?? 1);
+}
+
+let p;
+try { p = parseArgv(name, args); } catch (e) { local(e.message); }
+
+const spec = { task: name, lib: spawnSync('git', ['-C', LIB, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).stdout.trim() };
+if (name === 'mux') {
+  const { video, audio, out, fps, grain } = p.mux;
+  if (![video, audio].every((f) => fs.existsSync(f))) local('berkas masukan mux tidak ditemukan');
+  Object.assign(spec, {
+    out: path.resolve(out), inputs: { video: path.resolve(video), audio: path.resolve(audio) },
+    params: { mux: { fps, grain, videoExt: path.extname(video), audioExt: path.extname(audio) } },
+  });
+} else {
+  const film = path.resolve(p.pos[0]);
+  if (!fs.existsSync(film)) { console.error(`folder film tidak ada: ${p.pos[0]}`); process.exit(2); }
+  Object.assign(spec, { film, params: { flags: p.flags, times: p.times } });
+  if (name === 'video') {
+    Object.assign(spec, { out: path.resolve(p.out || path.join(film, 'out', 'video.mp4')), fps: Number(p.flags['--fps'] || 24), size: p.flags['--size'] || '1920x1080' });
+  } else if (t.outDefault !== undefined) {
+    const rel = path.relative(film, path.resolve(p.out || path.join(film, t.outDefault)));
+    if (!REL_PATH.test(rel)) local('keluaran di luar folder film');
+    spec.outRel = rel;
+    spec.params.outRel = rel;
+  }
+}
+const res = await runRemote({
+  ...spec, log: (m) => console.log(`[render] ${m}`),
+  opts: {
+    ...(process.env.RENDER_SPOOL ? { spool: process.env.RENDER_SPOOL } : {}),
+    ...(name === 'video' && process.env.RENDER_REMOTE_MINUTES ? { renderMs: Number(process.env.RENDER_REMOTE_MINUTES) * 60e3 } : {}),
+  },
+});
+if (!res.remote) local(res.reason);
+if (res.log) console.log(res.log);
+console.log(`[render] ${name} selesai di laptop render${spec.out ? `: ${spec.out}` : ''}`);
+process.exit(res.exitCode);

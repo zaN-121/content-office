@@ -48,19 +48,22 @@ test('validasi: slug tak dikenal dan terlalu banyak gaya ditolak', () => {
 test('gaya milik kantor: menunjuk ~/lemo-my-styles, bukan styles/ library', () => {
   const line = styleLine(div, { style: ['orbit-toon'] });
   assert.match(line, /Orbit Toon \(gaya milik kantor, folder ~\/lemo-my-styles\/orbit-toon\)/);
-  assert.match(line, /render-jarak-jauh/);
+  assert.match(line, /jarak-jauh/);
   assert.ok(catalog().get('orbit-toon').custom);
 });
 
-test('semua gaya: render dititipkan ke laptop render lewat render-jarak-jauh', () => {
+test('semua gaya: langkah berat dititipkan ke laptop render lewat jarak-jauh', () => {
   for (const slug of ['orbit-cg', 'orbit-mix']) {
     const line = styleLine(div, { style: [slug] });
-    assert.match(line, /render-jarak-jauh\.mjs <folder-film> --fps 24 --size <WxH> --out <file\.mp4>` sebagai PENGGANTI `core\/render\/video\.mjs`/);
+    assert.match(line, /jarak-jauh\.mjs video <folder-film> --fps 24 --size <WxH> --out <file\.mp4>` sebagai PENGGANTI `core\/render\/video\.mjs`/);
+    assert.match(line, /still\|events\|readcheck <folder-film>/);
+    assert.match(line, /mux <video\.mp4> <mix\.wav> <keluaran\.mp4>/);
     assert.match(line, /bila laptop tidak aktif atau gagal, ia merender sendiri di server/);
+    assert.match(line, /jangan jalankan `core\/render\/\*` langsung/);
   }
-  assert.match(styleLine({ ...div, styleMode: 'blend' }, { style: ['watercolor', 'orbit-mix'] }), /render-jarak-jauh/);
-  assert.match(styleLine(div, { style: ['watercolor'] }), /render-jarak-jauh/);
-  assert.match(styleLine(div, {}), /render-jarak-jauh/);   // divisi tanpa gaya pilihan pun ke laptop render
+  assert.match(styleLine({ ...div, styleMode: 'blend' }, { style: ['watercolor', 'orbit-mix'] }), /jarak-jauh/);
+  assert.match(styleLine(div, { style: ['watercolor'] }), /jarak-jauh/);
+  assert.match(styleLine(div, {}), /jarak-jauh/);   // divisi tanpa gaya pilihan pun ke laptop render
 });
 
 test('gaya milik kantor ada di katalog paling atas dan lolos validasi divisi', () => {

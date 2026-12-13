@@ -44,6 +44,33 @@ const finish = (dir, body = 'rendered frames', lie = false) => {
   fs.writeFileSync(path.join(dir, 'done.json'), JSON.stringify({ bytes: Buffer.byteLength(body) + (lie ? 1 : 0), sha256: sha, seconds: 181, worker: 'dell' }));
 };
 
+test('enqueue tidak pernah meminta bit setgid/setuid (layanan memakai RestrictSUIDSGID) dan memberi izin grup lewat umask', () => {
+  const { spool, film } = setup();
+  const modes = [];
+  const mk = fs.mkdirSync, ch = fs.chmodSync, wf = fs.writeFileSync;
+  fs.mkdirSync = (p, o) => { modes.push(['mkdir', typeof o === 'object' ? o.mode : o]); return mk(p, o); };
+  fs.chmodSync = (p, m) => { modes.push(['chmod', m]); return ch(p, m); };
+  const oldMask = process.umask(0o027);   // seperti UMask=0027 di unit systemd
+  let id, after;
+  try { id = Q.enqueue(spool, { film, out: 'v.mp4' }); after = process.umask(); } finally { fs.mkdirSync = mk; fs.chmodSync = ch; fs.writeFileSync = wf; process.umask(oldMask); }
+  assert.ok(modes.length > 0);
+  for (const [op, m] of modes) assert.equal((m ?? 0) & 0o7000, 0, `${op} meminta bit khusus: ${m?.toString(8)}`);
+  const st = fs.statSync(path.join(spool, 'queue', id));
+  assert.ok(st.mode & 0o020, 'grup harus bisa menulis di folder antrean');
+  assert.ok(fs.statSync(path.join(spool, 'queue', id, 'film')).mode & 0o020);
+  assert.equal(after, 0o027, 'umask dikembalikan ke nilai sebelum enqueue');
+});
+
+test('gagal menitipkan (mis. EPERM): jatuh ke server, tidak melempar, tidak meninggalkan folder .tmp', async () => {
+  const { spool, film, out } = setup(); beat(spool);
+  const mk = fs.mkdirSync;
+  fs.mkdirSync = (p, o) => { if (String(p).endsWith('.tmp')) { throw Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' }); } return mk(p, o); };
+  let r;
+  try { r = await Q.runRemote({ film, out, opts: { ...FAST, spool } }); } finally { fs.mkdirSync = mk; }
+  assert.equal(r.remote, false); assert.match(r.reason, /gagal menitipkan.*EPERM/);
+  assert.deepEqual(fs.readdirSync(path.join(spool, 'queue')), []);
+});
+
 test('tanpa folder antrean: render di server', async () => {
   const r = await Q.renderRemote({ film: '/x', out: '/x/o.mp4', opts: { ...FAST, spool: '/tidak/ada' } });
   assert.equal(r.remote, false); assert.match(r.reason, /belum disiapkan/);

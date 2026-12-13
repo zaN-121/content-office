@@ -102,15 +102,14 @@ Kode aplikasi (`lib/`, `public/`, `server.js`, `README.md`) **milik upstream** [
 
 **Gaya milik kantor** (Orbit Toon, Orbit CG, Orbit Mix) ada di `deploy/lemo-my-styles/` dan otomatis disalin ke `~/lemo-my-styles/` di server setiap aplikasi mulai. Di form divisi mereka tampil paling atas di kategori **Gaya milik kantor**. Mengubah gaya: ubah di repo → PR → merge; katalog dan posternya dibuat ulang dengan `node scripts/sync-lemo-styles.mjs` (dari laptop yang punya `~/lemo-opuscar`).
 
-**Laptop render** (Dell di rumah, GPU Intel) merender gaya yang butuh GPU (Orbit CG dan Orbit Mix) dengan kualitas penuh. Server tidak pernah menghubungi laptop: laptop yang menarik pekerjaan dari antrean server `/var/lib/kantor-render` lewat user terbatas `kantorrender` (hanya rsync ke folder itu).
+**Laptop render** (Dell di rumah, GPU Intel) mengerjakan semua langkah berat Lemo-Opuscar dengan kualitas penuh: render video, gambar diam (`still`), daftar efek suara (`events`), cek waktu baca (`readcheck`), dan mixing akhir (`mux`), lewat `scripts/jarak-jauh.mjs`. Skrip gaya yang bebas isi (`audio.py`, `voice.py`) dan thumbnail tetap di server, supaya laptop tidak menjalankan kode bebas dari server. Server tidak pernah menghubungi laptop: laptop yang menarik pekerjaan dari antrean server `/var/lib/kantor-render` lewat user terbatas `kantorrender` (hanya rsync ke folder itu).
 
 | Situasi | Yang terjadi | Waktu per video 30 detik |
 |---|---|---|
 | Laptop render menyala | Render di laptop, kualitas penuh (AO, depth of field) | ±3 menit |
 | Laptop mati / tidak mengambil dalam 2 menit / gagal / > 40 menit | Server merender sendiri, **mode ringan** otomatis (tanpa AO dan depth of field) | ±26 menit |
-| Orbit Toon dan gaya library | Selalu di server (sudah cepat tanpa GPU) | ±5 menit (Toon) |
 
-Pemasangan (sekali): di laptop render `bash pasang-dell.sh <IP_VPS>` (dari `deploy/render-worker/`), lalu dari laptop admin `bash deploy/render-vps.sh "<kunci yang dicetak>"`, lalu di laptop render `sudo systemctl restart kantor-render-worker`.
+Pemasangan (sekali; **jalankan ulang setelah memperbarui repo** supaya worker mengenal tugas baru, aman diulang): di laptop render `bash pasang-dell.sh <IP_VPS>` (dari `deploy/render-worker/`), lalu dari laptop admin `bash deploy/render-vps.sh "<kunci yang dicetak>"`, lalu di laptop render `sudo systemctl restart kantor-render-worker`.
 
 Memantau: di laptop render `journalctl -u kantor-render-worker -f`; di server `ls /var/lib/kantor-render/workers/` (detak tiap 20 detik) dan `ls /var/lib/kantor-render/queue/` (antrean). Matikan render jarak jauh sementara: hentikan worker di laptop (`systemctl stop kantor-render-worker`); server otomatis merender sendiri.
 

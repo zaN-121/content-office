@@ -9,6 +9,7 @@
   --ok: #10b981;
   --warn: #f59e0b;
   --err: #ef4444;
+  --seg-dunia: #38bdf8; --seg-adegan: #a78bfa; --seg-render: #2dd4bf; --seg-suara: #fb7185; --seg-baca-gaya: #fbbf24; --seg-treatment: #86efac; --seg-perbaikan: var(--err); --seg-lewat-pintu: var(--warn); --seg-lain: #475569;
   --radius: 10px;
 }
 * { box-sizing: border-box; }
@@ -470,3 +471,24 @@ h4 { text-transform: none; }
 @media (max-width: 480px) { .cast-take { grid-template-columns: 1fr; } }
 .cast-actor .row.wrap > .btn, #divCast .row.wrap > .btn { flex: 0 0 auto; }
 .cast-slider input[type="range"]:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 2px; }
+
+/* Analisis token Studio: batang bertumpuk per episode; warna selalu ditemani label dan persen */
+.tkctl { display: flex; align-items: center; gap: 8px; margin: 6px 0; flex-wrap: wrap; }
+.tkctl select { min-height: 32px; max-width: 100%; }
+.tkep { display: grid; grid-template-columns: 52px 1fr 58px; gap: 8px; align-items: center; font-size: 12px; padding: 2px 0; }
+.tkep-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.tkep-cost { text-align: right; font-variant-numeric: tabular-nums; }
+.tkbar { display: flex; height: 14px; background: #0b1220; border-radius: 4px; overflow: hidden; }
+.tkbar > i { display: block; height: 100%; min-width: 2px; background: var(--seg-lain); border-right: 1px solid var(--bg); }
+.tkbar > i.dunia { background: var(--seg-dunia); } .tkbar > i.adegan { background: var(--seg-adegan); } .tkbar > i.render { background: var(--seg-render); }
+.tkbar > i.suara { background: var(--seg-suara); } .tkbar > i.baca-gaya { background: var(--seg-baca-gaya); } .tkbar > i.treatment { background: var(--seg-treatment); }
+.tkbar > i.perbaikan { background: var(--seg-perbaikan); } .tkbar > i.lewat-pintu { background: var(--seg-lewat-pintu); }
+.tktop { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.tktop > div { display: grid; grid-template-columns: 12px 1fr auto; gap: 8px; align-items: center; font-size: 12.5px; }
+.tksw { width: 12px; height: 12px; border-radius: 3px; background: var(--seg-lain); }
+.tksw.dunia { background: var(--seg-dunia); } .tksw.adegan { background: var(--seg-adegan); } .tksw.render { background: var(--seg-render); }
+.tksw.suara { background: var(--seg-suara); } .tksw.baca-gaya { background: var(--seg-baca-gaya); } .tksw.treatment { background: var(--seg-treatment); }
+.tksw.perbaikan { background: var(--seg-perbaikan); } .tksw.lewat-pintu { background: var(--seg-lewat-pintu); }
+.tkadv { margin: 4px 0; padding: 8px 10px; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius); font-size: 12.5px; overflow-wrap: anywhere; }
+.tkleg { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 6px 0; font-size: 11.5px; color: var(--muted); }
+.tkleg > span { display: inline-flex; align-items: center; gap: 5px; }

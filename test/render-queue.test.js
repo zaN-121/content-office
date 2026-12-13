@@ -23,7 +23,7 @@ function setup() {
   fs.writeFileSync(path.join(film, 'final.mp4'), 'old final');
   return { root, spool, film, out: path.join(film, 'out', 'video.mp4') };
 }
-const beat = (spool, name = 'dell') => fs.writeFileSync(path.join(spool, 'workers', `${name}.json`), JSON.stringify({ at: new Date().toISOString() }));
+const beat = (spool, name = 'dell', extra = { tasks: ['video', 'still', 'events', 'readcheck', 'mux'] }) => fs.writeFileSync(path.join(spool, 'workers', `${name}.json`), JSON.stringify({ at: new Date().toISOString(), ...extra }));
 // laptop palsu: ambil pekerjaan pertama, lalu selesaikan dengan perilaku tertentu
 function fakeWorker(spool, behave) {
   const iv = setInterval(() => {
@@ -129,4 +129,98 @@ test('overview: detak segar/basi dan status antrean untuk tab Server', () => {
   assert.strictEqual(st[b].state, 'claimed');
   assert.strictEqual(st[b].worker, 'dell');
   assert.strictEqual(Q.overview(path.join(spool, 'tidak-ada')), null);
+});
+
+// ---- tugas jarak jauh selain video ----
+const { execFileSync } = require('child_process');
+const tgzOf = (dir, relOut, files) => {
+  const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'tgz-'));
+  for (const [f, body] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(stage, f)), { recursive: true }); fs.writeFileSync(path.join(stage, f), body); }
+  execFileSync('tar', ['-czf', path.join(dir, 'result.tgz'), '-C', stage, relOut]);
+  return stage;
+};
+const doneTgz = (dir, extra = {}) => {
+  const f = path.join(dir, 'result.tgz');
+  fs.writeFileSync(path.join(dir, 'done.json'), JSON.stringify({ result: 'tgz', bytes: fs.statSync(f).size, sha256: crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex'), seconds: 5, worker: 'dell', exitCode: 0, log: 'ok', ...extra }));
+};
+
+test('still: hasil tgz diekstrak ke folder film, request membawa task dan params', async () => {
+  const { spool, film } = setup(); beat(spool);
+  let req;
+  fakeWorker(spool, (dir) => { req = JSON.parse(fs.readFileSync(path.join(dir, 'request.json'))); tgzOf(dir, 'stills', { 'stills/t_1.00.jpg': 'jpg1' }); doneTgz(dir); });
+  const r = await Q.runRemote({ task: 'still', film, outRel: 'stills', params: { times: ['1'] }, opts: { ...FAST, spool } });
+  assert.equal(r.remote, true);
+  assert.equal(req.task, 'still'); assert.deepEqual(req.params.times, ['1']);
+  assert.equal(fs.readFileSync(path.join(film, 'stills', 't_1.00.jpg'), 'utf8'), 'jpg1');
+});
+
+test('readcheck: tanpa file hasil, kode keluar dan log dibawa ke pemanggil', async () => {
+  const { spool, film } = setup(); beat(spool);
+  fakeWorker(spool, (dir) => fs.writeFileSync(path.join(dir, 'done.json'), JSON.stringify({ result: 'none', seconds: 3, worker: 'dell', exitCode: 1, log: 'teks X terlalu singkat' })));
+  const r = await Q.runRemote({ task: 'readcheck', film, params: {}, opts: { ...FAST, spool } });
+  assert.equal(r.remote, true); assert.equal(r.exitCode, 1); assert.match(r.log, /terlalu singkat/);
+});
+
+test('mux: tanpa film, masukan disalin ke inputs dan hasil mp4 ke out', async () => {
+  const { root, spool } = setup(); beat(spool);
+  const v = path.join(root, 'v.mp4'), a = path.join(root, 'mix.wav'), out = path.join(root, 'final', 'f.mp4');
+  fs.writeFileSync(v, 'v'); fs.writeFileSync(a, 'a');
+  let seen;
+  fakeWorker(spool, (dir) => { seen = { inputs: fs.readdirSync(path.join(dir, 'inputs')).sort(), film: fs.existsSync(path.join(dir, 'film')) }; finish(dir, 'muxed'); });
+  const r = await Q.runRemote({ task: 'mux', out, inputs: { video: v, audio: a }, params: { mux: { fps: '24', grain: '0', videoExt: '.mp4', audioExt: '.wav' } }, opts: { ...FAST, spool } });
+  assert.equal(r.remote, true);
+  assert.deepEqual(seen, { inputs: ['audio.wav', 'video.mp4'], film: false });
+  assert.equal(fs.readFileSync(out, 'utf8'), 'muxed');
+});
+
+test('tgz dari laptop dengan path keluar folder atau symlink ditolak, render jatuh ke server', async () => {
+  const { spool, film } = setup(); beat(spool);
+  const evil = fs.mkdtempSync(path.join(os.tmpdir(), 'evil-'));
+  fs.mkdirSync(path.join(evil, 'stills'));
+  fs.symlinkSync('/etc/passwd', path.join(evil, 'stills', 'x.jpg'));
+  fakeWorker(spool, (dir) => { execFileSync('tar', ['-czf', path.join(dir, 'result.tgz'), '-C', evil, 'stills']); doneTgz(dir); });
+  const r = await Q.runRemote({ task: 'still', film, outRel: 'stills', params: { times: ['1'] }, opts: { ...FAST, spool } });
+  assert.equal(r.remote, false); assert.match(r.reason, /tidak diizinkan/);
+  assert.ok(!fs.existsSync(path.join(film, 'stills')));
+});
+
+test('worker lama (detak tanpa daftar tugas) tidak dipakai untuk tugas selain video', async () => {
+  const { spool, film } = setup(); beat(spool, 'dell', {});   // detak lama: hanya { at }
+  assert.equal(Q.workerAlive(spool, 90e3), 'dell');
+  assert.equal(Q.workerAlive(spool, 90e3, Date.now(), 'still'), null);
+  const r = await Q.runRemote({ task: 'still', film, outRel: 'stills', params: { times: ['1'] }, opts: { ...FAST, spool } });
+  assert.equal(r.remote, false); assert.match(r.reason, /belum mengenal tugas still/);
+  assert.deepEqual(fs.readdirSync(path.join(spool, 'queue')), []);
+  fs.writeFileSync(path.join(spool, 'workers', 'dell.json'), JSON.stringify({ at: new Date().toISOString(), tasks: ['video', 'still'] }));
+  assert.equal(Q.workerAlive(spool, 90e3, Date.now(), 'still'), 'dell');
+});
+
+test('jenis hasil yang tidak cocok dengan tugas ditolak (tgz untuk video)', async () => {
+  const { spool, film, out } = setup(); beat(spool);
+  fakeWorker(spool, (dir) => { tgzOf(dir, 'stills', { 'stills/a.jpg': 'x' }); doneTgz(dir); });
+  const r = await Q.runRemote({ task: 'video', film, out, opts: { ...FAST, spool } });
+  assert.equal(r.remote, false); assert.match(r.reason, /butuh mp4/);
+  assert.ok(!fs.existsSync(path.join(film, 'undefined')));
+});
+
+test('arsip yang berubah setelah sha256 dicatat ditolak (salinan pribadi dicocokkan)', async () => {
+  const { spool, film } = setup(); beat(spool);
+  fakeWorker(spool, (dir) => {
+    tgzOf(dir, 'stills', { 'stills/a.jpg': 'x' }); doneTgz(dir, { sha256: 'deadbeef'.repeat(8) });
+  });
+  const r = await Q.runRemote({ task: 'still', film, outRel: 'stills', params: { times: ['1'] }, opts: { ...FAST, spool } });
+  assert.equal(r.remote, false); assert.match(r.reason, /tidak utuh|bad|sha256/);
+});
+
+test('log dari laptop: path kerja laptop diganti path server; exitCode tak valid jadi 0', async () => {
+  const { spool, film } = setup(); beat(spool);
+  fakeWorker(spool, (dir) => fs.writeFileSync(path.join(dir, 'done.json'), JSON.stringify({ result: 'none', worker: 'dell', seconds: 1, exitCode: 'x', workDir: '/home/dell/work/abc', log: 'tulis /home/dell/work/abc/film/stills/t_1.0.jpg' })));
+  const r = await Q.runRemote({ task: 'readcheck', film, params: {}, opts: { ...FAST, spool } });
+  assert.equal(r.log, `tulis ${film}/stills/t_1.0.jpg`); assert.equal(r.exitCode, 0);
+});
+
+test('tugas tidak dikenal: jatuh ke server tanpa menyentuh antrean', async () => {
+  const { spool, film } = setup(); beat(spool);
+  const r = await Q.runRemote({ task: 'constructor', film, opts: { ...FAST, spool } });
+  assert.equal(r.remote, false); assert.deepEqual(fs.readdirSync(path.join(spool, 'queue')), []);
 });

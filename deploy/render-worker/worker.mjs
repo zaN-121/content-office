@@ -3,11 +3,13 @@
 // (Vulkan, kualitas penuh), lalu mengunggah hasilnya. Server tidak pernah menghubungi laptop ini.
 // Protokol: lihat lib/render-queue.js di repo aplikasi. Pengaturan di ~/.config/kantor-render/worker.env (lihat pasang-dell.sh).
 import { spawn, spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+const { TASKS, known, checkParams, command } = createRequire(import.meta.url)('./remote-tasks.cjs');   // salinan lib/remote-tasks.js dari pasang-dell.sh
 const E = process.env;
 const HOST = E.RENDER_HOST || 'kantor-render';               // alias di ~/.ssh/config
 const NAME = E.WORKER_NAME || os.hostname();
@@ -63,19 +65,24 @@ function heartbeat() {
   lastBeat = Date.now();
   const mem = { used: os.totalmem() - os.freemem(), total: os.totalmem() };
   const load = os.loadavg().map((v) => Math.round(v * 100) / 100);
-  try { put(`workers/${NAME}.json`, { at: new Date().toISOString(), lib: libVersion(), tempC: tempC(), busy, cores: os.cpus().length, load, mem, gpu: gpuPct(), progress }); } catch (e) { log(`detak gagal: ${e.message}`); }
+  try { put(`workers/${NAME}.json`, { at: new Date().toISOString(), lib: libVersion(), tempC: tempC(), busy, tasks: Object.keys(TASKS), cores: os.cpus().length, load, mem, gpu: gpuPct(), progress }); } catch (e) { log(`detak gagal: ${e.message}`); }
 }
 
-function render(job, dir) {
-  const film = path.join(dir, 'film'), out = path.join(dir, 'result.mp4');
+// Menjalankan satu tugas (lihat remote-tasks.cjs: video, still, events, readcheck, mux). Mengembalikan { result, file, exitCode, log }.
+// result: mp4 (satu file), tgz (berkas keluaran), none (hanya log + kode keluar).
+function runTask(job, dir) {
+  const name = job.task || 'video', spec = known(name) ? TASKS[name] : null;
+  if (!spec) throw new Error(`tugas tidak dikenal: ${String(name).slice(0, 30)}`);
+  // permintaan lama (sebelum ada tugas umum) hanya membawa fps dan size
+  const params = name === 'video' && !job.params ? { flags: { '--fps': String(job.fps || 24), '--size': job.size || '1920x1080' } } : job.params;
+  const { cmd, args } = command(name, params, { lib: LIB, dir, workers: WORKERS });
   return new Promise((resolve, reject) => {
-    const args = [path.join(LIB, 'core', 'render', 'video.mjs'), film, '--fps', String(job.fps || 24), '--size', job.size || '1920x1080', '--workers', WORKERS, '--out', out];
-    const p = spawn(process.execPath, args, { cwd: LIB, env: { ...E, LEMO_ANGLE: E.LEMO_ANGLE || 'vulkan' }, stdio: ['ignore', 'pipe', 'pipe'] });
-    let tail = '';
-    const keep = (d) => { tail = (tail + d).slice(-2000); };
+    const p = spawn(cmd, args, { cwd: LIB, env: { ...E, LEMO_ANGLE: E.LEMO_ANGLE || 'vulkan' }, stdio: ['ignore', 'pipe', 'pipe'] });
+    let tail = '', full = '';
+    const keep = (d) => { tail = (tail + d).slice(-2000); full = (full + d).slice(-60000); };
     // video.mjs mencetak "w<n> <selesai>/<jatah>  <dtk>s" tiap 60 frame per worker render.
     const per = {};
-    progress = { frame: 0, total: null, startedAt: new Date().toISOString() };
+    progress = { frame: 0, total: null, startedAt: new Date().toISOString(), task: name };
     const track = (d) => {
       for (const m of String(d).matchAll(/^w(\d+) (\d+)\/(\d+)/gm)) per[m[1]] = [Number(m[2]), Number(m[3])];
       const v = Object.values(per);
@@ -85,9 +92,17 @@ function render(job, dir) {
     };
     p.stdout.on('data', (d) => { keep(d); track(d); process.stdout.write(d); });
     p.stderr.on('data', (d) => { keep(d); process.stderr.write(d); });
+    p.on('error', reject);
     p.on('close', (code) => {
-      if (/software rendering/i.test(tail)) return reject(new Error('GPU tidak terpakai (render jatuh ke CPU): periksa grup render dan LEMO_ANGLE=vulkan'));
-      code === 0 && fs.existsSync(out) ? resolve(out) : reject(new Error(`video.mjs keluar ${code}: ${tail.split('\n').filter(Boolean).slice(-3).join(' | ')}`));
+      if (code === null) return reject(new Error(`${spec.script} dihentikan sinyal`));   // bukan jawaban sah, apalagi untuk readcheck
+      if (spec.gl && /software rendering/i.test(tail)) return reject(new Error('GPU tidak terpakai (render jatuh ke CPU): periksa grup render dan LEMO_ANGLE=vulkan'));
+      if (spec.verdict) return resolve({ result: 'none', exitCode: code ?? 1, log: full });   // kode keluar bukan nol = jawaban sah
+      const fail = (why) => reject(new Error(`${spec.script} ${why}: ${tail.split('\n').filter(Boolean).slice(-3).join(' | ')}`));
+      if (code !== 0) return fail(`keluar ${code}`);
+      if (spec.result === 'mp4') return fs.existsSync(path.join(dir, 'result.mp4')) ? resolve({ result: 'mp4', file: path.join(dir, 'result.mp4'), exitCode: 0, log: full }) : fail('tidak menghasilkan file');
+      const rel = checkParams(name, params).outRel, tgz = path.join(dir, 'result.tgz');
+      const t = spawnSync('tar', ['-czf', tgz, '-C', path.join(dir, 'film'), '--', rel], { encoding: 'utf8' });
+      t.status === 0 ? resolve({ result: 'tgz', file: tgz, exitCode: 0, log: full }) : fail(`gagal mengemas hasil (${(t.stderr || '').trim().slice(0, 100)})`);
     });
   });
 }
@@ -102,18 +117,26 @@ async function take(id) {
   fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
   const t0 = Date.now();
   try {
-    rsync(['-a', `${HOST}:${remote}/request.json`, `${HOST}:${remote}/film`, `${dir}/`]);
+    rsync(['-a', `${HOST}:${remote}/request.json`, `${dir}/`]);
     const job = JSON.parse(fs.readFileSync(path.join(dir, 'request.json'), 'utf8'));
+    const spec = known(job.task || 'video') ? TASKS[job.task || 'video'] : null;
+    if (!spec) throw new Error(`worker ini belum mengenal tugas "${String(job.task).slice(0, 30)}": jalankan ulang pasang-dell.sh`);
+    if (!spec.noFilm) rsync(['-a', `${HOST}:${remote}/film`, `${dir}/`]);
+    else rsync(['-a', `${HOST}:${remote}/inputs`, `${dir}/`]);
     const mine = libVersion();
     if (job.lib && mine && job.lib !== mine) throw new Error(`versi library laptop ${mine} berbeda dengan server ${job.lib}`);
     for (let waited = 0; tempC() > MAX_TEMP_C && waited < 5 * 60e3; waited += 15e3) { log(`menunggu dingin (${tempC()} °C > ${MAX_TEMP_C})`); await sleep(15e3); }
-    log(`render ${id}: ${job.size} @ ${job.fps} fps`);
-    const out = await render(job, dir);
+    log(`${job.task || 'video'} ${id}${job.size ? `: ${job.size} @ ${job.fps} fps` : ''}`);
+    const res = await runTask(job, dir);
     if ((list(remote) || []).includes('cancelled.json')) { log(`${id} dibatalkan server; hasil tidak diunggah`); return; }
-    const bytes = fs.statSync(out).size, hash = await sha256(out), seconds = Math.round((Date.now() - t0) / 1000);
-    rsync(['--chmod=F664', out, `${HOST}:${remote}/result.mp4`]);
-    put(`${remote}/done.json`, { bytes, sha256: hash, seconds, worker: NAME, tempMaxC: tempC() });   // TERAKHIR: tanda hasil lengkap
-    log(`selesai ${id} dalam ${seconds} detik (${(bytes / 1e6).toFixed(1)} MB)`);
+    const seconds = Math.round((Date.now() - t0) / 1000);
+    const done = { result: res.result, workDir: dir, seconds, worker: NAME, tempMaxC: tempC(), exitCode: res.exitCode, log: res.log.slice(-60000) };
+    if (res.file) {
+      done.bytes = fs.statSync(res.file).size; done.sha256 = await sha256(res.file);
+      rsync(['--chmod=F664', res.file, `${HOST}:${remote}/result.${res.result}`]);
+    }
+    put(`${remote}/done.json`, done);   // TERAKHIR: tanda hasil lengkap
+    log(`selesai ${id} dalam ${seconds} detik${done.bytes ? ` (${(done.bytes / 1e6).toFixed(1)} MB)` : ''}`);
   } catch (e) {
     log(`gagal ${id}: ${e.message}`);
     try { put(`${remote}/error.json`, { message: e.message.slice(0, 500), worker: NAME }); } catch (e2) { log(`lapor gagal juga gagal: ${e2.message}`); }

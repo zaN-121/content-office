@@ -17,6 +17,7 @@
     es: null,
     monitor: null,
     usage: null,
+    tokenDiv: null, // divisi yang dipilih di analisis token Studio
     sessions: [],
     settings: null,
     assistant: { busy: false, activity: '', messages: [], hasSession: false },
@@ -2691,17 +2692,58 @@
     body.push(r.workers.length
       ? el('div', { class: 'list' }, r.workers.map(remoteWorker))
       : el('div', { class: 'muted small', text: 'Belum ada laptop render yang mengirim detak. Jalankan worker di laptop (deploy/render-worker/pasang-dell.sh).' }));
+    const RENDER_TASK_LABEL = { video: 'render video', still: 'gambar diam', events: 'daftar efek suara', readcheck: 'cek waktu baca', mux: 'mixing akhir' };
     body.push(el('h4', { text: `Antrean render (${r.queue.length})` }));
     body.push(r.queue.length
       ? el('div', { class: 'list' }, r.queue.map((q) => {
           const [cls, label] = QUEUE_PILL[q.state] || ['', q.state];
           return el('div', { class: 'item' }, [
             el('div', { class: 'item-head' }, [el('span', { class: 'item-title', text: q.id }), el('span', { class: `pill ${cls}`, text: label })]),
-            el('div', { class: 'item-sub', text: [q.size, q.worker ? `di ${q.worker}` : '', q.created ? fmtTime(q.created) : ''].filter(Boolean).join(' · ') }),
+            el('div', { class: 'item-sub', text: [RENDER_TASK_LABEL[q.task] || q.task, q.size, q.worker ? `di ${q.worker}` : '', q.created ? fmtTime(q.created) : ''].filter(Boolean).join(' · ') }),
           ]);
         }))
       : el('div', { class: 'muted small', text: 'Antrean kosong. Render film berikutnya akan muncul di sini.' }));
     return el('section', { class: 'ceo-section' }, body);
+  }
+
+
+  // ---------- analisis token Studio ----------
+  const BUCKET_LABEL = { dunia: 'Membangun dunia dan aset', adegan: 'Menulis adegan', render: 'Render dan menunggu', suara: 'Suara dan musik', 'baca-gaya': 'Membaca dokumen gaya', treatment: 'Menulis treatment', perbaikan: 'Perbaikan berulang', 'lewat-pintu': 'Render lewat jalur langsung', lain: 'Lainnya' };
+  const usd = (v) => `$${(v || 0).toFixed(v >= 1 ? 2 : 3)}`;
+  function tokenStudioSection(u) {
+    const studio = u.studio || {};
+    const ids = S.divisions.map((d) => d.id).filter((id) => studio[id]);
+    const head = [el('h4', { text: 'Analisis token Studio' }), el('p', { class: 'muted small', text: 'Biaya tiap episode dipecah per bagian pekerjaan agen, supaya terlihat bagian mana yang boros dan apakah divisi makin murah dari episode ke episode. Angka adalah estimasi biaya, dibagi ke bagian menurut jumlah token.' })];
+    if (!ids.length) return el('div', {}, [...head, el('div', { class: 'muted small', text: 'Belum ada data. Analisis muncul setelah satu tahap Studio selesai dijalankan.' })]);
+    if (!ids.includes(S.tokenDiv)) S.tokenDiv = ids[0];
+    const r = studio[S.tokenDiv];
+    const pick = el('select', { id: 'tokenDiv', 'aria-label': 'Divisi yang dianalisis', onchange: (e) => { S.tokenDiv = e.target.value; renderServer(); } }, ids.map((id) => el('option', { value: id, selected: id === S.tokenDiv ? '' : null, text: divOf(id)?.name || 'Divisi terhapus' })));
+    const maxCost = Math.max(0.0001, ...r.episodes.map((e) => e.costUsd));
+    const rows = r.episodes.map((e, i) => {
+      const parts = Object.entries(e.buckets).sort((a, b) => b[1].cost - a[1].cost);
+      const summary = `${e.title || 'Episode'}: ${usd(e.costUsd)}. ${parts.slice(0, 3).map(([k, b]) => `${BUCKET_LABEL[k] || k} ${Math.round(b.share * 100)} persen`).join(', ')}`;
+      return el('div', { class: 'tkep', title: summary }, [
+        el('span', { class: 'tkep-name', text: `Eps ${r.count - r.episodes.length + i + 1}` }),
+        el('div', { class: 'tkbar', role: 'img', 'aria-label': summary, style: `width:${Math.max(8, (e.costUsd / maxCost) * 100)}%` }, parts.map(([k, b]) => el('i', { class: k, style: `width:${b.share * 100}%` }))),
+        el('span', { class: 'tkep-cost', text: usd(e.costUsd) }),
+      ]);
+    });
+    const used = new Set(r.episodes.flatMap((e) => Object.keys(e.buckets)));
+    const legend = Object.keys(BUCKET_LABEL).filter((k) => used.has(k)).map((k) => el('span', {}, [el('span', { class: `tksw ${k}` }), BUCKET_LABEL[k]]));
+    const latest = r.episodes[r.episodes.length - 1];
+    const top = r.top.map((t) => el('div', {}, [el('span', { class: `tksw ${t.bucket}` }), el('span', { text: BUCKET_LABEL[t.bucket] || t.bucket }), el('span', { class: 'muted', text: `${Math.round(t.share * 100)}% · ${usd(t.cost)} · ${t.turns} giliran` })]));
+    const first = r.episodes[0].costUsd;
+    const trend = r.episodes.length > 1 ? `Episode pertama di jendela ini ${usd(first)}, terbaru ${usd(latest.costUsd)}.` : 'Baru satu episode terukur; tren muncul mulai episode kedua.';
+    return el('div', {}, [
+      ...head,
+      el('div', { class: 'tkctl' }, [el('label', { for: 'tokenDiv', class: 'small muted', text: 'Divisi' }), pick]),
+      el('div', { class: 'muted small', text: `${r.count} episode Studio terukur. ${trend}` }),
+      el('div', {}, rows),
+      el('div', { class: 'tkleg' }, legend),
+      el('h4', { text: `Paling boros di episode terbaru${latest.title ? ` (${latest.title})` : ''}` }),
+      el('div', { class: 'tktop' }, top),
+      r.advice.length ? el('div', {}, r.advice.map((a) => el('div', { class: 'tkadv', text: a.text }))) : el('div', { class: 'muted small', text: 'Tidak ada bagian yang melewati ambang saran.' }),
+    ]);
   }
 
   function renderServer() {
@@ -2830,6 +2872,7 @@
         activeRows.length ? el('div', { class: 'list' }, activeRows) : el('div', { class: 'muted small', text: 'Tidak ada sesi yang sedang berjalan.' }),
         dayRows.length ? el('h4', { text: '7 hari terakhir' }) : null,
         dayRows.length ? el('div', { class: 'list' }, dayRows) : null,
+        tokenStudioSection(u),
         el('h4', { text: 'Sesi terakhir' }),
         sessRows.length ? el('div', { class: 'list' }, sessRows) : el('div', { class: 'muted small', text: 'Belum ada sesi yang tercatat. Data muncul setelah tahap pertama selesai.' }),
       ]),

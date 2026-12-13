@@ -1,0 +1,16 @@
+{
+ "slug": "orbit-mix",
+ "en": "Orbit Mix",
+ "cn": "环绕混合",
+ "based_on": "paper-popup",
+ "borrows": [
+  "crayon-world",
+  "scifi-toon"
+ ],
+ "size": "1080x1920",
+ "library_version": "439b98a",
+ "created": "2026-12-13",
+ "line": "Inked cartoon people in a semi-realistic CG world: CG place, props and light; people traced from the same 3D scene as flat colour with boiling ink, hidden by props and casting CG shadows; vertical; shared prop and actor kits.",
+ "line_cn": "写实 CG 世界里的描边卡通人物：场景、道具与光照为 CG；人物由同一 3D 场景描出，平涂加抖动墨线，会被道具遮挡并投下 CG 阴影；竖屏；共享道具库与角色库。",
+ "render": "gpu"
+}

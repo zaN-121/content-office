@@ -1,0 +1,4 @@
+{ "actors": [
+  { "key": "narator", "role": "narator", "name": "Narator", "voiceId": "WALVsLZpjUuIGhgYInuz", "settings": { "stability": 0.55, "similarity": 0.75, "style": 0.1, "speed": 1.05 } },
+  { "key": "dodi", "role": "tokoh", "name": "Dodi", "voiceId": "XotCjwyXKZut9iYp5lQ8", "settings": { "stability": 0.4, "similarity": 0.75, "style": 0.35, "speed": 1.0 } }
+] }

@@ -1,0 +1,29 @@
+"Bagaimana jika kita bekerja di lantai 1000?" — Orbit Toon test film (30 s, 1080x1920)
+
+CODE
+- Adapted from Lemo-Opuscar (github.com/lemomo-ai/lemo-opuscar), MIT License (LICENSES/MIT.txt in the library):
+  - engine/npr.js: from Crayon World 3D's engine/npr.js (© 2026 2nd1st, © 2026 Lemomo (LemoLab)), changed for a vertical frame,
+    instanced meshes and toon recipes.
+  - engine/toon.js: line boil and face parts from Sci-Fi Sitcom Toon's toon.js and chars.js (© 2026 Lemomo (LemoLab)),
+    changed to a screen-space boil field and traced shapes.
+  - voice.py, audio.py: lip-sync envelope and theremin from Sci-Fi Sitcom Toon's voice.py and music/score.py, rewritten
+    without librosa; the FM metallophone, the mix and the foley are new.
+  - The library's core/ tools (render, mux, readcheck, srt, lib.js, audio/sfx.py) are used in place, not copied.
+- three.js (MIT), numpy, scipy, soundfile, Pillow, faster-whisper (BSD/MIT), from the library's node_modules and .venv.
+- Everything else (props.js, actors.js — the actor kit shared with Orbit CG —, cast.js, film.js, castsheet.js, tests) is new.
+
+IMAGES, MODELS
+- None. Every shape is a three.js primitive drawn by code. No photographs, no generated images, no model files.
+
+FONTS (SIL Open Font License 1.1, latin subsets from Google Fonts; https://openfontlicense.org)
+- Baloo 2 (© The Baloo Project Authors): subtitles, speaker pills.
+- Titan One (© Rodrigo Fuenzalida): the title.
+- VT323 (© Peter Hull): the lift's floor display.
+
+VOICES
+- ElevenLabs text-to-speech (eleven_multilingual_v2), under the user's ElevenLabs account and its terms:
+  narrator "Marizka - Neutral, Deadpan and Clear" (WALVsLZpjUuIGhgYInuz), Dodi "Alqis - Excited, Friendly and Lively" (XotCjwyXKZut9iYp5lQ8).
+  Raw takes are kept in raw/ so the film rebuilds without calling the service.
+
+MUSIC AND SOUND
+- All synthesized in numpy by audio.py (theremin, FM metallophone, bass, drum machine, foley, room tone). No samples.

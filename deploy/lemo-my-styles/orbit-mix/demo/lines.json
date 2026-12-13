@@ -1,0 +1,11 @@
+[
+ {"id": "n1", "speaker": "narator", "text": "Bagaimana kalau kantormu ada di lantai seribu?"},
+ {"id": "n2", "speaker": "narator", "text": "Empat kilometer di atas tanah. Awan lewat di bawah mejamu."},
+ {"id": "n3", "speaker": "narator", "text": "Naik lif? Dua puluh menit."},
+ {"id": "d1", "speaker": "dodi", "text": "Kopiku dingin lagi."},
+ {"id": "n4", "speaker": "narator", "text": "Buka jendela sedikit saja..."},
+ {"id": "n5", "speaker": "narator", "text": "Pesan makan siang? Drone-nya terbang tiga jam."},
+ {"id": "d2", "speaker": "dodi", "text": "Terus... pulangnya gimana?"},
+ {"id": "n6", "speaker": "narator", "text": "Tenang. Ada jalan pintas."},
+ {"id": "d3", "speaker": "dodi", "text": "Kopiku... masih dingin."}
+]

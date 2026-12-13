@@ -98,6 +98,24 @@ Kode aplikasi (`lib/`, `public/`, `server.js`, `README.md`) **milik upstream** [
 
 ---
 
+## 3a. Gaya milik kantor & laptop render
+
+**Gaya milik kantor** (Orbit Toon, Orbit CG, Orbit Mix) ada di `deploy/lemo-my-styles/` dan otomatis disalin ke `~/lemo-my-styles/` di server setiap aplikasi mulai. Di form divisi mereka tampil paling atas di kategori **Gaya milik kantor**. Mengubah gaya: ubah di repo → PR → merge; katalog dan posternya dibuat ulang dengan `node scripts/sync-lemo-styles.mjs` (dari laptop yang punya `~/lemo-opuscar`).
+
+**Laptop render** (Dell di rumah, GPU Intel) merender gaya yang butuh GPU (Orbit CG dan Orbit Mix) dengan kualitas penuh. Server tidak pernah menghubungi laptop: laptop yang menarik pekerjaan dari antrean server `/var/lib/kantor-render` lewat user terbatas `kantorrender` (hanya rsync ke folder itu).
+
+| Situasi | Yang terjadi | Waktu per video 30 detik |
+|---|---|---|
+| Laptop render menyala | Render di laptop, kualitas penuh (AO, depth of field) | ±3 menit |
+| Laptop mati / tidak mengambil dalam 2 menit / gagal / > 40 menit | Server merender sendiri, **mode ringan** otomatis (tanpa AO dan depth of field) | ±26 menit |
+| Orbit Toon dan gaya library | Selalu di server (sudah cepat tanpa GPU) | ±5 menit (Toon) |
+
+Pemasangan (sekali): di laptop render `bash pasang-dell.sh <IP_VPS>` (dari `deploy/render-worker/`), lalu dari laptop admin `bash deploy/render-vps.sh "<kunci yang dicetak>"`, lalu di laptop render `sudo systemctl restart kantor-render-worker`.
+
+Memantau: di laptop render `journalctl -u kantor-render-worker -f`; di server `ls /var/lib/kantor-render/workers/` (detak tiap 20 detik) dan `ls /var/lib/kantor-render/queue/` (antrean). Matikan render jarak jauh sementara: `REMOTE_RENDER=0` di `.env` lalu restart.
+
+---
+
 ## 4. Kalau ada masalah
 
 | Gejala | Kemungkinan penyebab | Perbaikan |
@@ -112,6 +130,10 @@ Kode aplikasi (`lib/`, `public/`, `server.js`, `README.md`) **milik upstream** [
 | "Gagal memulihkan arsip" | Pesan di channel terhapus / bot dikeluarkan | Periksa bot masih admin channel. Kalau part terhapus, file kerja tidak bisa dipulihkan, tapi `final.mp4` tetap ada. |
 | Actions merah di langkah Deploy | Secret salah / VPS mati / aplikasi gagal start | Baca log di Actions. Uji koneksi: `ssh kantor-vps sudo kantor-update update` |
 | Tidak bisa SSH ke VPS | Kunci laptop hilang / IP diblokir | Gunakan **konsol web** di panel Sumopod |
+| Video Orbit CG/Mix lama (±26 menit), aktivitas menyebut "di server (mode ringan)" | Laptop render mati, tidak terhubung, atau gagal | Di laptop render: `systemctl status kantor-render-worker`; log `journalctl -u kantor-render-worker -n 50` |
+| Log laptop: "GPU tidak terpakai (render jatuh ke CPU)" | User belum masuk grup `render` (belum reboot setelah pemasangan) atau `LEMO_ANGLE` salah | Reboot laptop render; pastikan `LEMO_ANGLE=vulkan` di `~/.config/kantor-render/worker.env` |
+| Log laptop: "versi library laptop … berbeda dengan server" | `~/lemo-opuscar` di laptop dan server beda commit | Samakan: `git -C ~/lemo-opuscar checkout <commit server>` di laptop |
+| Laptop render sangat panas (> 95 °C) | Ventilasi tertutup | Bersihkan kipas, letakkan di permukaan keras; `MAX_TEMP_C` menunda render saat panas |
 
 ---
 
@@ -156,6 +178,8 @@ Semua angka ini tampil di `sudo kantor-cek` dan di tab **Ruang Server** di aplik
 | Batas login (nginx 5/menit + aplikasi 10/15 menit) + fail2ban | Menebak token login |
 | User `kantor` tanpa sudo + sandbox systemd + batas RAM | Agen Claude merusak sistem / menghabiskan RAM |
 | Kunci CI terkunci ke `kantor-update`; file root tidak ikut ter-update dari GitHub | Akun GitHub bocor ≠ akses root ke server |
+| Laptop render hanya bisa rsync ke `/var/lib/kantor-render` (user `kantorrender`, `rrsync`, `restrict`) | Laptop rumah yang dibobol ≠ akses ke aplikasi, `.env`, atau shell server |
+| Hasil render dari laptop diperiksa ukuran + sha256 sebelum dipakai | File setengah terunggah atau rusak |
 | Deploy key read-only | Server tidak bisa mengubah repo |
 | Update keamanan otomatis harian | Celah keamanan OS yang sudah diketahui |
 | Backup harian `state.json` + `.env` (lokal, 14 hari) + `state.json` ke Telegram | Data hilang karena kesalahan |

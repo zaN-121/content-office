@@ -44,3 +44,27 @@ test('validasi: slug tak dikenal dan terlalu banyak gaya ditolak', () => {
   assert.deepStrictEqual(cleanStyles(['ukiyoe', 'ukiyoe'], 'aneh'), { styles: ['ukiyoe'], styleMode: 'rotate' });
   assert.deepStrictEqual(cleanStyles(undefined), { styles: [], styleMode: 'rotate' });
 });
+
+test('gaya milik kantor: menunjuk ~/lemo-my-styles, bukan styles/ library', () => {
+  const line = styleLine(div, { style: ['orbit-toon'] });
+  assert.match(line, /Orbit Toon \(gaya milik kantor, folder ~\/lemo-my-styles\/orbit-toon\)/);
+  assert.doesNotMatch(line, /render-jarak-jauh/);   // Orbit Toon cepat di server: tidak dititipkan
+  assert.ok(catalog().get('orbit-toon').custom);
+});
+
+test('gaya GPU (Orbit CG / Mix): render dititipkan ke laptop render lewat render-jarak-jauh', () => {
+  for (const slug of ['orbit-cg', 'orbit-mix']) {
+    const line = styleLine(div, { style: [slug] });
+    assert.match(line, /render-jarak-jauh\.mjs <folder-film> --fps 24 --size <WxH> --out <file\.mp4>` sebagai PENGGANTI `core\/render\/video\.mjs`/);
+    assert.match(line, /bila laptop tidak aktif atau gagal, ia merender sendiri di server/);
+  }
+  // campur dengan gaya library: tetap dititipkan bila salah satunya butuh GPU
+  assert.match(styleLine({ ...div, styleMode: 'blend' }, { style: ['watercolor', 'orbit-mix'] }), /render-jarak-jauh/);
+  assert.doesNotMatch(styleLine(div, { style: ['watercolor'] }), /render-jarak-jauh/);
+});
+
+test('gaya milik kantor ada di katalog paling atas dan lolos validasi divisi', () => {
+  const slugs = [...catalog().keys()];
+  assert.deepStrictEqual(slugs.slice(0, 3).sort(), ['orbit-cg', 'orbit-mix', 'orbit-toon']);
+  assert.deepStrictEqual(cleanStyles(['orbit-mix', 'orbit-toon'], 'rotate').styles, ['orbit-mix', 'orbit-toon']);
+});

@@ -31,8 +31,8 @@ jobs:
 
       - name: Sintaks JavaScript & skrip
         run: |
-          for f in server.js lib/*.js lib/social/*.js public/*.js scripts/*.mjs; do node --check "$f"; done
-          for f in deploy/*.sh; do bash -n "$f"; done
+          for f in server.js lib/*.js lib/social/*.js public/*.js scripts/*.mjs deploy/render-worker/*.mjs; do node --check "$f"; done
+          for f in deploy/*.sh deploy/render-worker/*.sh; do bash -n "$f"; done
 
       - name: Unit test
         run: npm test

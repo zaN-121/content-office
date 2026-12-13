@@ -3,8 +3,8 @@
 //   node scripts/render-jarak-jauh.mjs <folder-film> [--fps 24] [--size 1080x1920] [--out <file.mp4>] [opsi video.mjs lain]
 // Menitipkan render ke laptop render kantor (kualitas penuh, GPU) lewat antrean di server. Bila laptop tidak aktif, tidak
 // mengambil, gagal, atau terlalu lama, render dijalankan di server dengan video.mjs (mode ringan otomatis tanpa GPU).
-// Lingkungan: RENDER_SPOOL (bawaan /var/lib/kantor-render), REMOTE_RENDER=0 untuk selalu render di server,
-// LIB (bawaan ~/lemo-opuscar), RENDER_REMOTE_MINUTES (batas render laptop, bawaan 40).
+// Lingkungan: RENDER_SPOOL (bawaan /var/lib/kantor-render), LIB (bawaan ~/lemo-opuscar),
+// RENDER_REMOTE_MINUTES (batas render laptop, bawaan 40). Tidak ada saklar untuk melewati laptop: untuk mematikannya, hentikan worker.
 import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
@@ -31,7 +31,6 @@ function local(reason) {
   process.exit(r.status ?? 1);
 }
 
-if (process.env.REMOTE_RENDER === '0') local('REMOTE_RENDER=0');
 const res = await renderRemote({
   film: path.resolve(film), fps: Number(opt('--fps', 24)), size: opt('--size', '1920x1080'), out, lib: libVersion,
   log: (t) => console.log(`[render] ${t}`),

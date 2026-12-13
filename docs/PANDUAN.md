@@ -112,7 +112,7 @@ Kode aplikasi (`lib/`, `public/`, `server.js`, `README.md`) **milik upstream** [
 
 Pemasangan (sekali): di laptop render `bash pasang-dell.sh <IP_VPS>` (dari `deploy/render-worker/`), lalu dari laptop admin `bash deploy/render-vps.sh "<kunci yang dicetak>"`, lalu di laptop render `sudo systemctl restart kantor-render-worker`.
 
-Memantau: di laptop render `journalctl -u kantor-render-worker -f`; di server `ls /var/lib/kantor-render/workers/` (detak tiap 20 detik) dan `ls /var/lib/kantor-render/queue/` (antrean). Matikan render jarak jauh sementara: `REMOTE_RENDER=0` di `.env` lalu restart.
+Memantau: di laptop render `journalctl -u kantor-render-worker -f`; di server `ls /var/lib/kantor-render/workers/` (detak tiap 20 detik) dan `ls /var/lib/kantor-render/queue/` (antrean). Matikan render jarak jauh sementara: hentikan worker di laptop (`systemctl stop kantor-render-worker`); server otomatis merender sendiri.
 
 ---
 

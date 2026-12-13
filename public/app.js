@@ -2683,7 +2683,6 @@
   function remoteSection(m) {
     const r = m.render;
     const body = [el('h3', { text: 'Laptop render' })];
-    if (m.remoteOff) body.push(el('div', { class: 'alert warn', text: 'REMOTE_RENDER=0: semua render berjalan di server, laptop render tidak dipakai.' }));
     if (!r) {
       body.push(el('p', { class: 'muted small', text: 'Antrean render belum disiapkan di server ini, jadi semua render berjalan di server. Siapkan dengan deploy/render-vps.sh, lalu pasang worker di laptop dengan deploy/render-worker/pasang-dell.sh.' }));
       return el('section', { class: 'ceo-section' }, body);

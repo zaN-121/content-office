@@ -1,0 +1,15 @@
+{
+ "slug": "orbit-cg",
+ "en": "Orbit CG",
+ "cn": "环绕CG",
+ "based_on": "paper-popup",
+ "borrows": [
+  "scifi-toon"
+ ],
+ "size": "1080x1920",
+ "library_version": "439b98a",
+ "created": "2026-12-13",
+ "line": "A semi-realistic CG sci-fi cartoon: simple shapes under real light (sky, sun, soft shadows, AO, depth of field, haze), clay-like characters, no ink lines, a camera that can orbit anything; vertical, with a dynamic prop kit and cast kit.",
+ "line_cn": "半写实 CG 科幻卡通：简单造型配真实光照（天空、太阳、柔和阴影、环境光遮蔽、景深、雾气），黏土质感角色，无描边，镜头可环绕任何物体；竖屏，附动态道具库与角色库。",
+ "render": "gpu"
+}

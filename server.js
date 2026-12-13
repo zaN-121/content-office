@@ -17,6 +17,7 @@ const { createAdapters, PLATFORMS, PLATFORM_IDS } = require('./lib/social');
 const { Publisher, publicPublish, validTz } = require('./lib/publisher');
 const { createNotifier } = require('./lib/notify');
 const { cleanStyles } = require('./lib/lemo-styles');
+const { syncMyStyles } = require('./lib/my-styles');
 const { validateCast, GENRE_PRESETS, MODELS: VOICE_MODELS } = require('./lib/cast');
 const { createElevenLabs } = require('./lib/elevenlabs');
 
@@ -637,6 +638,10 @@ server.requestTimeout = 0; // SSE berjalan lama
 
 server.listen(cfg.port, cfg.host, () => {
   console.log(`Kantor Digital berjalan di http://${cfg.host}:${cfg.port}  (mode: ${mode})`);
+  // Gaya milik kantor (deploy/lemo-my-styles) → ~/lemo-my-styles, tempat skill lemo-opuscar membacanya. Simulasi tidak menyentuhnya.
+  if (!cfg.mockMode) {
+    try { console.log(`Gaya milik kantor disalin ke ~/lemo-my-styles: ${syncMyStyles().join(', ') || '(tidak ada)'}`); } catch (e) { console.error(`[peringatan] Gagal menyalin gaya milik kantor: ${e.message}`); }
+  }
   if (!cfg.accessToken) console.warn('[peringatan] Tanpa login (ALLOW_NO_AUTH=1). Jangan dipakai di internet.');
 });
 

@@ -1,0 +1,15 @@
+{
+ "slug": "orbit-toon",
+ "en": "Orbit Toon",
+ "cn": "环绕卡通",
+ "based_on": "crayon-world",
+ "borrows": [
+  "scifi-toon"
+ ],
+ "size": "1080x1920",
+ "library_version": "439b98a",
+ "created": "2026-12-13",
+ "line": "A sci-fi cartoon in a real 3D world, retraced every frame as boiling ink and flat colour, so the camera can orbit anything; vertical, with a dynamic prop kit and the shared actor kit.",
+ "line_cn": "在真实 3D 世界里的科幻卡通：每帧重描为抖动墨线与平涂色块，镜头可环绕任何物体；竖屏，附动态道具库与共享角色库。",
+ "render": ""
+}

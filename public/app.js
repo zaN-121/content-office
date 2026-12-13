@@ -756,8 +756,9 @@
       el('img', { src: `/lemo-styles/${s.slug}.webp`, alt: '', loading: 'lazy' }),
       el('span', { class: 'style-name' }, [el('input', { type: 'checkbox', checked: on, disabled: full, onchange: () => toggleStyle(s.slug) }), el('span', { text: s.en })]),
       el('span', { class: 'style-line', text: s.line }),
-      el('a', { class: 'style-demo', href: `https://lemomo-ai.github.io/lemo-opuscar/styles/${s.slug}/`, target: '_blank', rel: 'noopener', text: '▶ Demo', onclick: (e) => e.stopPropagation() }),
-    ]);
+      // gaya milik kantor tidak punya halaman di galeri Lemo-Opuscar: tanpa tautan (bukan tautan mati)
+      s.custom ? null : el('a', { class: 'style-demo', href: `https://lemomo-ai.github.io/lemo-opuscar/styles/${s.slug}/`, target: '_blank', rel: 'noopener', text: '▶ Demo', onclick: (e) => e.stopPropagation() }),
+    ].filter(Boolean));
   }
   function renderStylePicker() {
     const sel = S.styleSel;

@@ -1,5 +1,37 @@
 [
  {
+  "slug": "orbit-cg",
+  "en": "Orbit CG",
+  "cn": "环绕CG",
+  "category_en": "Gaya milik kantor",
+  "film": "Bagaimana jika kita bekerja di lantai 1000?",
+  "line": "A semi-realistic CG sci-fi cartoon: simple shapes under real light (sky, sun, soft shadows, AO, depth of field, haze), clay-like characters, no ink lines, a camera that can orbit anything; vertical, with a dynamic prop kit and cast kit.",
+  "uses": [],
+  "custom": true,
+  "render": "gpu"
+ },
+ {
+  "slug": "orbit-mix",
+  "en": "Orbit Mix",
+  "cn": "环绕混合",
+  "category_en": "Gaya milik kantor",
+  "film": "Bagaimana jika kita bekerja di lantai 1000?",
+  "line": "Inked cartoon people in a semi-realistic CG world: CG place, props and light; people traced from the same 3D scene as flat colour with boiling ink, hidden by props and casting CG shadows; vertical; shared prop and actor kits.",
+  "uses": [],
+  "custom": true,
+  "render": "gpu"
+ },
+ {
+  "slug": "orbit-toon",
+  "en": "Orbit Toon",
+  "cn": "环绕卡通",
+  "category_en": "Gaya milik kantor",
+  "film": "Bagaimana jika kita bekerja di lantai 1000?",
+  "line": "A sci-fi cartoon in a real 3D world, retraced every frame as boiling ink and flat colour, so the camera can orbit anything; vertical, with a dynamic prop kit and the shared actor kit.",
+  "uses": [],
+  "custom": true
+ },
+ {
   "slug": "brick-toy",
   "en": "Brick Toy",
   "cn": "积木玩具",

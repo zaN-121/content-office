@@ -1,0 +1,11 @@
+{
+ "divisi": "contoh",
+ "catatan": "Pemeran tetap satu divisi. Setiap baris: role (kata peran) + kolom apa saja yang ingin dikunci; sisanya diisi dari seed.",
+ "seed": 7,
+ "pemeran": [
+  { "name": "Bu Rina", "role": "guru", "gender": "wanita", "headwear": "hijab", "vibe": "ramah", "colors": { "head": "#2fb5a0" } },
+  { "name": "Pak Joko", "role": "satpam", "vibe": "galak", "facial": "mustache" },
+  { "name": "Tegar", "role": "siswa", "vibe": "gugup" },
+  { "name": "Mbah Karto", "role": "kakek", "vibe": "santai" }
+ ]
+}

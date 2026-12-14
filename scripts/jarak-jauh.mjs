@@ -16,7 +16,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 
 const require = createRequire(import.meta.url);
-const { runRemote } = require('../lib/render-queue.js');
+const { runRemote, readcheckPassed, markReadcheck } = require('../lib/render-queue.js');
 const { TASKS, known, parseArgv, REL_PATH } = require('../lib/remote-tasks.js');
 
 const [name, ...args] = process.argv.slice(2);
@@ -31,6 +31,9 @@ const script = path.join(LIB, 'core', 'render', t.script);
 function local(reason) {
   console.log(`[render] ${name} di server (mode ringan otomatis): ${reason}`);
   const r = spawnSync(name === 'mux' ? 'sh' : process.execPath, [script, ...args], { stdio: 'inherit' });   // cwd sama: path relatif tetap bekerja
+  if (name === 'readcheck' && r.status === 0) {   // lolos di server: gerbang video juga harus tahu
+    try { const q = parseArgv(name, args); markReadcheck(path.resolve(q.pos[0]), q.flags['--size'] || '1920x1080', q.flags['--q'] || ''); } catch { /* argumen tak terbaca: tanpa penanda */ }
+  }
   process.exit(r.status ?? 1);
 }
 
@@ -58,6 +61,16 @@ if (name === 'mux') {
     spec.params.outRel = rel;
   }
 }
+// Gerbang: video penuh hanya dirender bila readcheck sudah lolos untuk isi film ini. Tanpa saklar pelewat (sama seperti REMOTE_RENDER).
+if (name === 'video') {
+  const size = p.flags['--size'] || '1920x1080', q = p.flags['--q'] || '';
+  if (!readcheckPassed(spec.film, size, q)) {
+    console.log('[render] readcheck dijalankan lebih dulu (film ini belum lolos cek waktu baca; render penuh mahal, readcheck murah).');
+    const rc = spawnSync(process.execPath, [process.argv[1], 'readcheck', spec.film, '--size', size, ...(q ? ['--q', q] : [])], { stdio: 'inherit' });
+    if (rc.status === 1) { console.error('[render] video TIDAK dirender: readcheck menemukan teks yang tampil terlalu singkat (baris BAD di atas). Perbaiki semuanya sekaligus di film.js lalu jalankan video lagi.'); process.exit(1); }
+    if (rc.status !== 0) console.log(`[render] readcheck tidak bisa memberi putusan (kode ${rc.status}); render dilanjutkan tanpa gerbang.`);
+  }
+}
 const res = await runRemote({
   ...spec, log: (m) => console.log(`[render] ${m}`),
   opts: {
@@ -67,5 +80,6 @@ const res = await runRemote({
 });
 if (!res.remote) local(res.reason);
 if (res.log) console.log(res.log);
+if (name === 'readcheck' && res.exitCode === 0) markReadcheck(spec.film, p.flags['--size'] || '1920x1080', p.flags['--q'] || '');
 console.log(`[render] ${name} selesai di laptop render${spec.out ? `: ${spec.out}` : ''}`);
 process.exit(res.exitCode);

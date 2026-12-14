@@ -105,9 +105,11 @@ test('report: episode berurutan, porsi, 3 terboros; saran dunia hanya setelah 3 
 });
 
 test('report: saran perbaikan, render polling, lewat-pintu; episode ringan tanpa saran', () => {
-  const r = P.report([sess(1, { perbaikan: B(3), adegan: B(5), render: B(1, 20), 'lewat-pintu': B(0.1, 2) })], 'd1');
+  const r = P.report([sess(1, { perbaikan: B(3), adegan: B(5), render: B(1, 20), 'lewat-pintu': B(0.1, 2) }, { profile: { turns: 10, polls: 4, buckets: { perbaikan: B(3), adegan: B(5), render: B(1, 20), 'lewat-pintu': B(0.1, 2) } } })], 'd1');
   assert.deepEqual(r.advice.map((a) => a.bucket).sort(), ['lewat-pintu', 'perbaikan', 'render']);
   assert.deepEqual(P.report([sess(1, { adegan: B(5), render: B(1, 3) })], 'd1').advice, []);
+  // banyak giliran render tanpa polling (loop still, lembar kontak, tambal) bukan alasan untuk saran polling
+  assert.deepEqual(P.report([sess(1, { adegan: B(5), render: B(1, 25) })], 'd1').advice, []);
 });
 
 test('report: hanya limit episode terakhir, tetapi count menghitung semuanya', () => {
@@ -144,4 +146,31 @@ test('report: percobaan ulang pada job yang sama digabung; job yang tidak pernah
   assert.deepEqual(r.episodes.map((e) => e.jobId), ['j1', 'j2', 'j3']);
   assert.equal(r.episodes[2].costUsd, 2);
   assert.equal(r.episodes[2].buckets.dunia.cost, 7);
+});
+
+test('classifyTurn: berkas yang ditulis lewat skrip Python di Bash dikenali sebagai penulisan (dan perbaikan bila berulang)', () => {
+  const c = (command, seen) => P.classifyTurn([tool('Bash', { command })], seen);
+  const patch = "python3 - <<'EOF'\ns=open('film.js').read()\ns=s.replace('a','b')\nopen('film.js','w').write(s)\nEOF";
+  const seen = new Map();
+  assert.equal(c(patch, seen), 'adegan');
+  assert.equal(c(patch, seen), 'adegan');
+  assert.equal(c(patch, seen), 'perbaikan');                     // ke-3 pada berkas yang sama
+  assert.equal(c("python3 -c \"open('actors.js', 'w').write('x')\""), 'dunia');
+  assert.equal(c("python3 -c \"from pathlib import Path; Path('TREATMENT.md').write_text('x')\""), 'treatment');
+  assert.equal(c("python3 -c \"print(open('film.js').read()[:80])\""), 'lain');   // hanya membaca
+});
+
+test('classifyTurn: membaca gambar hasil (lembar kontak, still) adalah cek-hasil', () => {
+  const c = (file) => P.classifyTurn([tool('Read', { file_path: file })]);
+  assert.equal(c('/job/stills/sheet3.jpg'), 'cek-hasil');
+  assert.equal(c('/job/qc/contact.jpg'), 'cek-hasil');
+  assert.equal(c('/job/02-script.md'), 'lain');
+});
+
+test('profileTurns: polls menghitung giliran dengan sleep atau loop tunggu, bukan perintah panjang tunggal', () => {
+  const u = { input_tokens: 1, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 1 };
+  const tr = P.createTurnTracker();
+  const cmds = ['sleep 30; ls out', 'until [ -f out/final.mp4 ]; do sleep 5; done', 'node jarak-jauh.mjs video film --fps 24', 'tail -f log.txt'];
+  cmds.forEach((command, i) => tr.add(evt(`m${i}`, [tool('Bash', { command })], u)));
+  assert.equal(tr.profile(1).polls, 3);
 });

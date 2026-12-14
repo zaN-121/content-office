@@ -2708,7 +2708,7 @@
 
 
   // ---------- analisis token Studio ----------
-  const BUCKET_LABEL = { dunia: 'Membangun dunia dan aset', adegan: 'Menulis adegan', render: 'Render dan menunggu', suara: 'Suara dan musik', 'baca-gaya': 'Membaca dokumen gaya', treatment: 'Menulis treatment', perbaikan: 'Perbaikan berulang', 'lewat-pintu': 'Render lewat jalur langsung', lain: 'Lainnya' };
+  const BUCKET_LABEL = { dunia: 'Membangun dunia dan aset', adegan: 'Menulis adegan', render: 'Render dan menunggu', 'cek-hasil': 'Memeriksa hasil', suara: 'Suara dan musik', 'baca-gaya': 'Membaca dokumen gaya', treatment: 'Menulis treatment', perbaikan: 'Perbaikan berulang', 'lewat-pintu': 'Render lewat jalur langsung', lain: 'Lainnya' };
   const usd = (v) => `$${(v || 0).toFixed(v >= 1 ? 2 : 3)}`;
   function tokenStudioSection(u) {
     const studio = u.studio || {};

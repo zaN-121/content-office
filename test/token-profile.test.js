@@ -26,6 +26,31 @@ test('classifyTurn: alat dipetakan ke ember', () => {
   assert.equal(c([]), 'lain');
 });
 
+test('classifyTurn: berkas yang ditulis lewat Bash dikenali (agen jarang memakai alat Write)', () => {
+  const c = (command, seen) => P.classifyTurn([tool('Bash', { command })], seen);
+  assert.equal(c("cat > props.js <<'EOF'\nexport const a = 1\nEOF"), 'dunia');
+  assert.equal(c("cat > film.js <<'EOF'\n..."), 'adegan');
+  assert.equal(c("cat > TREATMENT.md <<'EOF'\n..."), 'treatment');
+  assert.equal(c("cat > lines.json <<'EOF'\n[...]"), 'suara');
+  assert.equal(c('cd /job && cat > engine/cg.js <<EOF'), 'dunia');
+  assert.equal(c('echo "x" > main.js'), 'adegan');
+  assert.equal(c('ls && cat 01-ide.md'), 'lain');
+  const seen = new Map();
+  assert.deepEqual([c('cat > film.js <<EOF', seen), c('cat > film.js <<EOF', seen), c('cat > film.js <<EOF', seen)], ['adegan', 'adegan', 'perbaikan']);
+});
+
+test('classifyTurn: periksa hasil, cari gaya lewat Bash, render tetap render', () => {
+  const c = (command) => P.classifyTurn([tool('Bash', { command })]);
+  assert.equal(c('ffprobe -v error -show_entries format=duration final.mp4'), 'cek-hasil');
+  assert.equal(c('mkdir -p qc && ffmpeg -v error -y -i final.mp4 -vf fps=1 qc/f_%03d.jpg'), 'cek-hasil');
+  assert.equal(c('node --check film.js'), 'cek-hasil');
+  assert.equal(c('find / -ipath "*lemo*" -iname "*orbit*" 2>/dev/null | head'), 'baca-gaya');
+  assert.equal(c('cat ~/lemo-my-styles/orbit-mix/STYLE.md | head -80'), 'baca-gaya');
+  assert.equal(c('cd ~/lemo-my-styles/orbit-mix/demo; cat engine/cg.js props.js'), 'baca-gaya');
+  assert.equal(c('time node scripts/jarak-jauh.mjs still . 0 1.5 --size 1080x1920'), 'render');
+  assert.equal(c('sh build.sh'), 'render');
+});
+
 test('classifyTurn: giliran campuran memakai prioritas, edit ke-3 file yang sama = perbaikan', () => {
   assert.equal(P.classifyTurn([tool('Read', { file_path: 'STYLE.md' }), tool('Write', { file_path: 'props.js' })]), 'dunia');
   const seen = new Map();

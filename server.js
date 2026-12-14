@@ -239,6 +239,13 @@ function cleanModels(b) {
     if (v && !cfg.modelChoices.includes(v)) throw Object.assign(new Error(`Model tidak dikenal: ${v.slice(0, 60)}`), { status: 400 });
     out[k] = v;
   }
+  // Model per tahap ('' = ikut Staf). Kunci harus id tahap; nilai harus ada di modelChoices.
+  out.byStage = {};
+  for (const { id } of STAGES) {
+    const v = String((b && b.byStage && b.byStage[id]) ?? '');
+    if (v && !cfg.modelChoices.includes(v)) throw Object.assign(new Error(`Model tidak dikenal: ${v.slice(0, 60)}`), { status: 400 });
+    if (v) out.byStage[id] = v;
+  }
   return out;
 }
 

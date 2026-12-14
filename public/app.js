@@ -2442,11 +2442,24 @@
       );
       sel.value = models[key] || '';
     }
+    const box = $('modelStages');
+    if (!fillForm && box.contains(document.activeElement)) return;
+    box.replaceChildren(
+      el('p', { class: 'muted small', text: 'Kosong berarti ikut model Staf di atas.' }),
+      ...(S.stages || []).map((st) => {
+        const sel = el('select', { 'data-stage': st.id }, [
+          el('option', { value: '', text: 'Ikut Staf' }),
+          ...(S.modelChoices || []).map((m) => el('option', { value: m, text: m })),
+        ]);
+        sel.value = (models.byStage || {})[st.id] || '';
+        return el('label', { text: `${st.name} (${st.staff}) ` }, [sel]);
+      }),
+    );
   }
   $('modelForm').onsubmit = async (e) => {
     e.preventDefault();
     try {
-      await api('/api/settings/models', { method: 'PUT', body: { staff: $('modelStaff').value, assistant: $('modelAssistant').value } });
+      await api('/api/settings/models', { method: 'PUT', body: { staff: $('modelStaff').value, assistant: $('modelAssistant').value, byStage: Object.fromEntries([...$('modelStages').querySelectorAll('select')].map((s) => [s.dataset.stage, s.value])) } });
       $('modelMsg').textContent = 'Model disimpan. Berlaku untuk sesi berikutnya.';
     } catch (err) {
       $('modelMsg').textContent = `Gagal: ${err.message}`;

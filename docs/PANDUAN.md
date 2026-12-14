@@ -147,7 +147,7 @@ Semua angka ini tampil di `sudo kantor-cek` dan di tab **Ruang Server** di aplik
 | Sertifikat HTTPS | > 14 hari | ≤ 14 hari | `sudo certbot renew` (biasanya diperpanjang otomatis) |
 | Arsip gagal | 0 | ≥ 1 | Tombol **Arsipkan ulang** |
 | Menit GitHub Actions | < 1.500/bulan | Mendekati 2.000 | GitHub → Settings → Billing. Kurangi push langsung ke `main` |
-| Pemakaian Claude | Sesuai rencana | Batas langganan sering tercapai | Turunkan model staf (tab CEO → Model) atau naikkan paket |
+| Pemakaian Claude | Sesuai rencana | Batas langganan sering tercapai | Turunkan model staf atau pilih model lebih ringan hanya untuk tahap ringan (tab CEO → Model → Model per tahap), atau naikkan paket |
 
 **Kapasitas disk:** tanpa arsip ±99 MB per video (40 GB ≈ 350 video). Dengan arsip ±3–5 MB per video (≈ 8.000 video).
 

@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { catalog, cleanStyles, pickStyle, styleLine, MAX_STYLES } = require('../lib/lemo-styles');
+const { catalog, cleanStyles, pickStyle, styleLine, efficiencyLines, ASR_ID, MAX_STYLES } = require('../lib/lemo-styles');
 const { prompts } = require('../lib/stages');
 
 const div = { id: 'd1', name: 'Sains', niche: 'sains populer', language: 'Indonesia', format: '9:16', duration: 45 };
@@ -70,4 +70,22 @@ test('gaya milik kantor ada di katalog paling atas dan lolos validasi divisi', (
   const slugs = [...catalog().keys()];
   assert.deepStrictEqual(slugs.slice(0, 4).sort(), ['orbit-cg', 'orbit-kelam', 'orbit-mix', 'orbit-toon']);
   assert.deepStrictEqual(cleanStyles(['orbit-mix', 'orbit-toon'], 'rotate').styles, ['orbit-mix', 'orbit-toon']);
+});
+
+test('prompt Sutradara memuat langkah hemat: lokasi pasti, engine tidak di-cat, tinjau visual berkelompok, ASR Indonesia tetap', () => {
+  const text = prompts.production(div, { style: ['orbit-mix'] }, ctx);
+  assert.match(text, /Jangan mencari dengan `find \/`/);
+  assert.match(text, /jangan `cat` seluruh isinya/);
+  assert.match(text, /perbaiki sekaligus sebelum render ulang/);
+  assert.ok(text.includes(ASR_ID) && fs.existsSync(ASR_ID), 'skrip ASR harus ada di repo');
+  // narasi bukan Indonesia: skrip ASR berbahasa Indonesia tidak disebut
+  assert.equal(efficiencyLines({ ...div, language: 'English' }).includes(ASR_ID), false);
+  assert.equal(efficiencyLines({ ...div, language: undefined }).includes(ASR_ID), true);
+});
+
+test('prompt Penulis naskah: durasi tidak boleh melebihi target dan memberi jumlah kata dari kecepatan bicara terukur', () => {
+  const text = prompts.script({ ...div, duration: 105 }, {}, ctx);
+  assert.match(text, /TIDAK boleh melebihi 105 detik \(targetkan 97-105 detik\)/);
+  assert.match(text, /sekitar 200 kata/);
+  assert.doesNotMatch(text, /±10%/);
 });

@@ -174,3 +174,14 @@ test('profileTurns: polls menghitung giliran dengan sleep atau loop tunggu, buka
   cmds.forEach((command, i) => tr.add(evt(`m${i}`, [tool('Bash', { command })], u)));
   assert.equal(tr.profile(1).polls, 3);
 });
+
+test('classifyTurn: tambalan Python dengan nama berkas di variabel dikenali; membaca lewat variabel bukan penulisan', () => {
+  const c = (command, seen) => P.classifyTurn([tool('Bash', { command })], seen);
+  const patch = "python3 - <<'E'\np='film/film.js'; s=open(p).read()\ns=s.replace('a','b')\nopen(p,'w').write(s)\nE";
+  const seen = new Map();
+  assert.equal(c(patch, seen), 'adegan');
+  assert.equal(c(patch, seen), 'adegan');
+  assert.equal(c(patch, seen), 'perbaikan');
+  assert.equal(c("python3 -c \"p='film/film.js'; print(open(p).read()[:50])\""), 'lain');
+  assert.equal(c("python3 - <<'E'\np='film/actors.js'; s=open(p).read()\nwith open(p, 'w') as f: f.write(s)\nE"), 'dunia');
+});

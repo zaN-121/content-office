@@ -1,0 +1,17 @@
+{
+ "slug": "orbit-kelam",
+ "en": "Orbit Kelam",
+ "cn": "环绕暗",
+ "based_on": "paper-popup",
+ "borrows": [
+  "cel-anime-80s",
+  "backrooms"
+ ],
+ "size": "1080x1920",
+ "library_version": "439b98a",
+ "created": "2026-12-14",
+ "line": "Atmospheric anime horror and dark history in a real 3D world: cel-shaded anime people, a painted line-free world, light only from flames and a little moon, a real-material thing that does not belong, and a camera that can sit inside a character's head; vertical; basic choreography library included.",
+ "line_cn": "氛围感动漫恐怖与黑暗历史：3D 世界中的赛璐璐人物与无线条的手绘场景，只有火焰与微弱月光照明，一个格格不入的写实“它”，镜头可进入角色头部（主观视角）；竖屏，附基础编舞库。",
+ "render": "gpu",
+ "film": "Rumah di Jalan Kenari, 1943"
+}

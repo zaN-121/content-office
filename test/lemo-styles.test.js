@@ -53,7 +53,7 @@ test('gaya milik kantor: menunjuk ~/lemo-my-styles, bukan styles/ library', () =
 });
 
 test('semua gaya: langkah berat dititipkan ke laptop render lewat jarak-jauh', () => {
-  for (const slug of ['orbit-cg', 'orbit-mix']) {
+  for (const slug of ['orbit-cg', 'orbit-mix', 'orbit-kelam']) {
     const line = styleLine(div, { style: [slug] });
     assert.match(line, /jarak-jauh\.mjs video <folder-film> --fps 24 --size <WxH> --out <file\.mp4>` sebagai PENGGANTI `core\/render\/video\.mjs`/);
     assert.match(line, /still\|events\|readcheck <folder-film>/);
@@ -68,6 +68,6 @@ test('semua gaya: langkah berat dititipkan ke laptop render lewat jarak-jauh', (
 
 test('gaya milik kantor ada di katalog paling atas dan lolos validasi divisi', () => {
   const slugs = [...catalog().keys()];
-  assert.deepStrictEqual(slugs.slice(0, 3).sort(), ['orbit-cg', 'orbit-mix', 'orbit-toon']);
+  assert.deepStrictEqual(slugs.slice(0, 4).sort(), ['orbit-cg', 'orbit-kelam', 'orbit-mix', 'orbit-toon']);
   assert.deepStrictEqual(cleanStyles(['orbit-mix', 'orbit-toon'], 'rotate').styles, ['orbit-mix', 'orbit-toon']);
 });

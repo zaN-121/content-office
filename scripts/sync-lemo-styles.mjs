@@ -31,7 +31,7 @@ const mine = (fs.existsSync(MINE) ? fs.readdirSync(MINE) : [])
   .map((f) => JSON.parse(fs.readFileSync(path.join(MINE, f, 'style.json'), 'utf8')))
   .filter((s) => /^[a-z0-9-]+$/.test(s.slug || '') && !catalog.some((c) => c.slug === s.slug))
   .sort((a, b) => a.en.localeCompare(b.en))
-  .map((s) => ({ ...Object.fromEntries(KEYS.map((k) => [k, s[k] ?? ''])), category_en: MINE_CATEGORY, film: 'Bagaimana jika kita bekerja di lantai 1000?', uses: [], custom: true, ...(s.render ? { render: s.render } : {}) }));
+  .map((s) => ({ ...Object.fromEntries(KEYS.map((k) => [k, s[k] ?? ''])), category_en: MINE_CATEGORY, film: s.film || 'Bagaimana jika kita bekerja di lantai 1000?', uses: [], custom: true, ...(s.render ? { render: s.render } : {}) }));
 catalog.unshift(...mine);   // gaya kantor tampil paling atas di pemilih gaya
 
 fs.mkdirSync(OUT, { recursive: true });

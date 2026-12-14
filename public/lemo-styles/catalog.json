@@ -11,6 +11,17 @@
   "render": "gpu"
  },
  {
+  "slug": "orbit-kelam",
+  "en": "Orbit Kelam",
+  "cn": "环绕暗",
+  "category_en": "Gaya milik kantor",
+  "film": "Rumah di Jalan Kenari, 1943",
+  "line": "Atmospheric anime horror and dark history in a real 3D world: cel-shaded anime people, a painted line-free world, light only from flames and a little moon, a real-material thing that does not belong, and a camera that can sit inside a character's head; vertical; basic choreography library included.",
+  "uses": [],
+  "custom": true,
+  "render": "gpu"
+ },
+ {
   "slug": "orbit-mix",
   "en": "Orbit Mix",
   "cn": "环绕混合",

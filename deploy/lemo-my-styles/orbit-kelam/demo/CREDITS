@@ -1,0 +1,30 @@
+"Bagaimana jika kita bekerja di lantai 1000?" — Orbit Toon test film (30 s, 1080x1920)
+
+CODE
+- Lemo-Opuscar (github.com/lemomo-ai/lemo-opuscar), MIT License (LICENSES/MIT.txt in the library):
+  - core/three/post.js (MSAA, GTAO, depth of field, bloom, vignette) and the core/ render, mux, readcheck, srt, lib.js and
+    audio/sfx.py tools are used in place, not copied. Techniques (Neutral tone mapping, shadow bias, hand-made depth of field)
+    follow Paper Pop-up Book's notes.
+  - voice.py, audio.py: lip-sync envelope and theremin adapted from Sci-Fi Sitcom Toon's voice.py and music/score.py
+    (© 2026 Lemomo (LemoLab)), rewritten without librosa; the FM metallophone, the mix and the foley are new.
+- three.js (MIT) including examples/jsm Sky, from the library's node_modules; numpy, scipy, soundfile, Pillow, faster-whisper
+  (BSD/MIT), from the library's .venv.
+- Everything else (engine/regions.js, engine/cg.js, engine/overlay.js, props.js, actors.js — the actor kit shared with Orbit Toon —, cast.js, film.js, castsheet.js, tests) is new.
+
+IMAGES, MODELS, TEXTURES
+- Walnut veneer texture (walnut_diff.jpg, "American Walnut Veneer"), Poly Haven, CC0 (polyhaven.com/a/american_walnut_veneer),
+  from the library's core/assets/polyhaven/.
+- Every shape is a three.js primitive built by code. No photographs of people, no generated images, no model files.
+
+FONTS (SIL Open Font License 1.1, latin subsets from Google Fonts; https://openfontlicense.org)
+- Baloo 2 (© The Baloo Project Authors): subtitles, speaker pills.
+- Titan One (© Rodrigo Fuenzalida): the title.
+- VT323 (© Peter Hull): the lift's floor display.
+
+VOICES
+- ElevenLabs text-to-speech (eleven_multilingual_v2), under the user's ElevenLabs account and its terms:
+  narrator "Marizka - Neutral, Deadpan and Clear" (WALVsLZpjUuIGhgYInuz), Dodi "Alqis - Excited, Friendly and Lively" (XotCjwyXKZut9iYp5lQ8).
+  Raw takes are kept in raw/ so the film rebuilds without calling the service.
+
+MUSIC AND SOUND
+- All synthesized in numpy by audio.py (theremin, FM metallophone, bass, drum machine, foley, room tone). No samples.

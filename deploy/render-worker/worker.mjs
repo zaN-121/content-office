@@ -59,6 +59,7 @@ function gpuPct() {
 }
 
 let busy = null;
+let current = null;   // proses tugas yang sedang jalan; dihentikan (beserta ffmpeg anaknya) bila server membatalkan
 let progress = null;   // { frame, total, startedAt } untuk render yang sedang jalan
 let lastBeat = 0;
 function heartbeat() {
@@ -77,7 +78,8 @@ function runTask(job, dir) {
   const params = name === 'video' && !job.params ? { flags: { '--fps': String(job.fps || 24), '--size': job.size || '1920x1080' } } : job.params;
   const { cmd, args } = command(name, params, { lib: LIB, dir, workers: WORKERS });
   return new Promise((resolve, reject) => {
-    const p = spawn(cmd, args, { cwd: LIB, env: { ...E, LEMO_ANGLE: E.LEMO_ANGLE || 'vulkan' }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const p = spawn(cmd, args, { cwd: LIB, env: { ...E, LEMO_ANGLE: E.LEMO_ANGLE || 'vulkan' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+    current = p;
     let tail = '', full = '';
     const keep = (d) => { tail = (tail + d).slice(-2000); full = (full + d).slice(-60000); };
     // video.mjs mencetak "w<n> <selesai>/<jatah>  <dtk>s" tiap 60 frame per worker render.
@@ -94,6 +96,7 @@ function runTask(job, dir) {
     p.stderr.on('data', (d) => { keep(d); process.stderr.write(d); });
     p.on('error', reject);
     p.on('close', (code) => {
+      current = null;
       if (code === null) return reject(new Error(`${spec.script} dihentikan sinyal`));   // bukan jawaban sah, apalagi untuk readcheck
       if (spec.gl && /software rendering/i.test(tail)) return reject(new Error('GPU tidak terpakai (render jatuh ke CPU): periksa grup render dan LEMO_ANGLE=vulkan'));
       if (spec.verdict) return resolve({ result: 'none', exitCode: code ?? 1, log: full });   // kode keluar bukan nol = jawaban sah
@@ -127,7 +130,12 @@ async function take(id) {
     if (job.lib && mine && job.lib !== mine) throw new Error(`versi library laptop ${mine} berbeda dengan server ${job.lib}`);
     for (let waited = 0; tempC() > MAX_TEMP_C && waited < 5 * 60e3; waited += 15e3) { log(`menunggu dingin (${tempC()} °C > ${MAX_TEMP_C})`); await sleep(15e3); }
     log(`${job.task || 'video'} ${id}${job.size ? `: ${job.size} @ ${job.fps} fps` : ''}`);
-    const res = await runTask(job, dir);
+    // Server yang sudah menyerah (batas waktu) menulis cancelled.json; hentikan tugas di sini, jangan biarkan ffmpeg jalan sampai habis.
+    const watch = setInterval(() => {
+      if (current && (list(remote) || []).includes('cancelled.json')) { log(`${id} dibatalkan server; menghentikan proses`); try { process.kill(-current.pid, 'SIGTERM'); } catch { /* sudah selesai */ } }
+    }, 15e3);
+    let res;
+    try { res = await runTask(job, dir); } catch (e) { if ((list(remote) || []).includes('cancelled.json')) { log(`${id} dihentikan karena dibatalkan server`); return; } throw e; } finally { clearInterval(watch); }
     if ((list(remote) || []).includes('cancelled.json')) { log(`${id} dibatalkan server; hasil tidak diunggah`); return; }
     const seconds = Math.round((Date.now() - t0) / 1000);
     const done = { result: res.result, workDir: dir, seconds, worker: NAME, tempMaxC: tempC(), exitCode: res.exitCode, log: res.log.slice(-60000) };

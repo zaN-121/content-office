@@ -77,6 +77,7 @@ test('prompt Sutradara memuat langkah hemat: lokasi pasti, engine tidak di-cat, 
   assert.match(text, /Jangan mencari dengan `find \/`/);
   assert.match(text, /jangan `cat` seluruh isinya/);
   assert.match(text, /perbaiki sekaligus sebelum render ulang/);
+  assert.match(text, /readcheck.*SEBELUM render penuh/);
   assert.ok(text.includes(ASR_ID) && fs.existsSync(ASR_ID), 'skrip ASR harus ada di repo');
   // narasi bukan Indonesia: skrip ASR berbahasa Indonesia tidak disebut
   assert.equal(efficiencyLines({ ...div, language: 'English' }).includes(ASR_ID), false);

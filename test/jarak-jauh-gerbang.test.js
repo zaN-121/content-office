@@ -60,6 +60,52 @@ test('readcheck tidak bisa memberi putusan (exit 2, gaya tanpa TEXTS): video tet
   assert.deepEqual(log(), ['readcheck.mjs', 'video.mjs']);
 });
 
+test('hash film mengabaikan berkas yang tidak dibaca halaman (events.json, audio.py, poster, qc/) tetapi bukan film.js', () => {
+  const { film, run, log } = setup(0);
+  run('readcheck', '--size', '1080x1920');
+  fs.writeFileSync(path.join(film, 'events.json'), '{}');
+  fs.writeFileSync(path.join(film, 'audio.py'), 'x');
+  fs.writeFileSync(path.join(film, 'poster.jpg'), 'x');
+  fs.mkdirSync(path.join(film, 'qc')); fs.writeFileSync(path.join(film, 'qc', 'a.png'), 'x');
+  run('video', '--size', '1080x1920');
+  assert.deepEqual(log(), ['readcheck.mjs', 'video.mjs'], 'berkas turunan berubah: readcheck tidak diulang');
+});
+
+test('readcheck kedua untuk isi film yang sama langsung lolos tanpa menjalankan skrip; film berubah atau flag lain tetap jalan', () => {
+  const { film, run, log } = setup(0);
+  run('readcheck', '--size', '1080x1920');
+  const r = run('readcheck', '--size', '1080x1920');
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /readcheck LOLOS.*sebelumnya/);
+  assert.deepEqual(log(), ['readcheck.mjs']);
+  run('readcheck', '--size', '1080x1920', '--min', '3');
+  assert.equal(log().length, 2, 'flag non-bawaan: dijalankan');
+  fs.writeFileSync(path.join(film, 'film.js'), 'v2');
+  run('readcheck', '--size', '1080x1920');
+  assert.equal(log().length, 3, 'film.js berubah: dijalankan');
+});
+
+test('putusan readcheck selalu jadi baris terakhir keluaran', () => {
+  const ok = setup(0).run('readcheck');
+  assert.match(ok.stdout.trim().split('\n').pop(), /readcheck LOLOS/);
+  const bad = setup(1).run('readcheck');
+  assert.match(bad.stdout.trim().split('\n').pop(), /readcheck GAGAL.*exit 1/);
+});
+
+test('gerbang yang gagal menuliskan alasan dan berkas yang berubah ke data/render-gate.log', () => {
+  const { film } = setup(0);
+  const logFile = path.join(path.dirname(film), 'gate.log');
+  const env = { RENDER_GATE_LOG: logFile };
+  const go = () => spawnSync(process.execPath, [SCRIPT, 'video', film, '--size', '1080x1920'], { env: { ...process.env, ...env, LIB: path.join(path.dirname(film), 'lib'), RENDER_SPOOL: path.join(path.dirname(film), 'tidak-ada') }, encoding: 'utf8' });
+  go();
+  fs.writeFileSync(path.join(film, 'film.js'), 'v2');
+  go();
+  const lines = fs.readFileSync(logFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.task === 'video');
+  assert.equal(lines[0].reason, 'tanda-tidak-ada');
+  assert.equal(lines[1].reason, 'isi-berubah');
+  assert.deepEqual(lines[1].changed, ['film.js']);
+});
+
 test('filmHash mengabaikan out/, stills, dan penanda; berubah bila isi berubah', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hash-'));
   fs.writeFileSync(path.join(dir, 'film.js'), 'a');
